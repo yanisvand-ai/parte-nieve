@@ -1,0 +1,66 @@
+name: Parte de nieve a Instagram
+
+on:
+  schedule:
+    # Cada 15 min de 07:00 a 10:45 UTC (08:00-11:45 en Granada en invierno),
+    # solo de noviembre a mayo. Publica una vez al día, en cuanto sale el parte.
+    - cron: "*/15 7-10 * 1-5,11,12 *"
+  workflow_dispatch: {}   # botón "Run workflow" para lanzarlo a mano
+
+permissions:
+  contents: write
+
+concurrency:
+  group: parte-nieve
+  cancel-in-progress: false
+
+jobs:
+  parte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ¿Hay parte nuevo?
+        id: comprobar
+        run: python automatizar.py comprobar
+
+      - name: Instalar navegador
+        if: steps.comprobar.outputs.listo == 'true'
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Rellenar la plantilla
+        id: generar
+        if: steps.comprobar.outputs.listo == 'true'
+        run: python automatizar.py generar
+
+      - name: Subir la imagen al repositorio
+        id: subir
+        if: steps.comprobar.outputs.listo == 'true'
+        run: |
+          git config user.name "parte-bot"
+          git config user.email "parte-bot@users.noreply.github.com"
+          git add "${{ steps.generar.outputs.imagen }}"
+          git commit -m "Story ${{ steps.generar.outputs.clave }}"
+          git push
+          echo "url=https://raw.githubusercontent.com/${{ github.repository }}/$(git rev-parse HEAD)/${{ steps.generar.outputs.imagen }}" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar en Instagram
+        if: steps.comprobar.outputs.listo == 'true'
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python automatizar.py publicar "${{ steps.subir.outputs.url }}"
+
+      - name: Apuntar como publicado
+        if: steps.comprobar.outputs.listo == 'true'
+        run: |
+          git add publicados.txt nota.txt
+          git commit -m "Publicado ${{ steps.generar.outputs.clave }}"
+          git push
