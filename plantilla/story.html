@@ -43,12 +43,6 @@
   .media { font-size: 46px; }
   .f2 { top: 1190px; }
   .f3 { top: 1400px; }
-
-  /* Nota del coach */
-  #nota {
-    left: 84px; top: 1598px; width: 912px; max-height: 160px; overflow: hidden;
-    white-space: normal; font-size: 32px; line-height: 1.45; color: #fcf8f0; font-weight: 400;
-  }
 </style>
 </head>
 <body>
@@ -71,8 +65,6 @@
   <div class="abs ancha media f3" style="left:414px" data-max="260">{{visibilidad}}</div>
   <div class="abs ancha media f3" style="left:718px" data-max="275">{{uv}}</div>
 
-  <div id="nota" class="abs">{{nota}}</div>
-
   <script>
     // Si un texto no cabe en su caja, se estrecha la letra y luego se reduce el tamaño.
     document.fonts.ready.then(() => {
@@ -88,9 +80,6 @@
       const zonas = document.querySelector('#zonas span');
       let z = 26;
       while (zonas.offsetHeight > 70 && z > 16) zonas.style.fontSize = (z -= 1) + 'px';
-      const nota = document.getElementById('nota');
-      let t = 32;
-      while (nota.scrollHeight > 160 && t > 20) nota.style.fontSize = (t -= 2) + 'px';
       document.body.dataset.listo = '1';
     });
   </script>
