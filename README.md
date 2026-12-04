@@ -1,0 +1,117 @@
+# Parte de nieve automático · Ski Performance Academy
+
+Cada mañana de temporada, sin que nadie haga nada:
+
+1. Un "robot" gratuito de GitHub mira cada 15 minutos (de 8:00 a 11:45) si Sierra Nevada ha subido el parte de hoy.
+2. En cuanto está, coge los datos y rellena vuestra plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, visibilidad, UV, fecha y temporada).
+3. Publica la story en el Instagram de la escuela.
+4. Se apunta que ese día ya está publicado, para no repetirlo.
+
+**Coste: 0 €.** Así queda con los datos reales del 4/12/2026: [`ejemplo-story.jpg`](ejemplo-story.jpg)
+
+---
+
+## Lo que tenéis que hacer (una sola vez, unos 30-40 min)
+
+Son 4 pasos. Solo el paso 2 es algo lioso; seguidlo tal cual.
+
+### Paso 1 · Subir la carpeta a GitHub (10 min)
+
+GitHub es donde vive el robot. Es gratis.
+
+1. Cread una cuenta en **github.com** (mejor con el email de la escuela).
+2. Arriba a la derecha, **+ › New repository**:
+   - Nombre: `parte-nieve`
+   - Marcad **Public**. Tiene que ser público porque Instagram descarga la imagen desde ahí. Dentro no hay ninguna contraseña.
+   - Pulsad **Create repository**.
+3. En la página que aparece, pulsad **uploading an existing file** y arrastrad **todo el contenido** de la carpeta `escuela-ski-parte`.
+   ⚠️ La carpeta `.github` está oculta en el Mac: en el Finder pulsad `Cmd + Shift + .` para verla, y arrastradla también. Sin ella el robot no existe. No subáis la carpeta `.venv`.
+4. Pulsad **Commit changes**.
+5. Dentro del repositorio: **Settings › Actions › General**. Abajo del todo, en *Workflow permissions*, marcad **Read and write permissions** y pulsad **Save**.
+
+### Paso 2 · Dar permiso para publicar en Instagram (20 min)
+
+Necesitáis dos datos: una **llave** (token) y el **número de la cuenta** de Instagram.
+
+Antes de empezar, comprobad que:
+- el Instagram de la escuela es una **cuenta profesional** (Empresa o Creador), y
+- está **conectado a la página de Facebook** de la escuela (en Instagram: Editar perfil › Página).
+
+**A. Crear la "app" (es solo un formulario, no hay que programar nada)**
+1. Entrad en **developers.facebook.com** con el Facebook que administra la página de la escuela.
+2. **Mis apps › Crear app**. Tipo **Empresa** (u "Otro" › "Empresa"). Nombre: `Parte nieve`. Asociadla al portfolio comercial de la escuela.
+3. Dentro de la app, añadid el producto **Instagram** (opción "API de Instagram con inicio de sesión de Facebook").
+
+**B. Crear la llave que no caduca**
+1. Entrad en **business.facebook.com › Configuración** (la rueda) **› Usuarios › Usuarios del sistema › Añadir**.
+   Nombre: `robot-parte`. Rol: **Administrador**.
+2. Con ese usuario seleccionado, pulsad **Asignar activos** y dadle control total sobre:
+   la **página de Facebook**, la **cuenta de Instagram** y la **app** `Parte nieve`.
+3. Pulsad **Generar token**. Elegid la app `Parte nieve`, caducidad **Nunca**, y marcad estos permisos:
+   `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`.
+4. Copiad el token (un texto largo que empieza por `EAA…`) y guardadlo en un sitio seguro. **Es como una contraseña: no lo mandéis por WhatsApp ni lo publiquéis.**
+
+**C. Sacar el número de la cuenta de Instagram**
+1. Abrid **developers.facebook.com/tools/explorer**.
+2. Pegad vuestro token en *Access Token*.
+3. En la casilla de la consulta escribid `me/accounts?fields=name,instagram_business_account` y pulsad **Submit**.
+4. Copiad el número que aparece en `"instagram_business_account": { "id": "17841…" }`.
+
+No hace falta pasar la revisión de Meta: la app solo publica en vuestra propia cuenta.
+
+### Paso 3 · Guardar la llave en GitHub (2 min)
+
+En vuestro repositorio de GitHub: **Settings › Secrets and variables › Actions › New repository secret**. Cread dos:
+
+| Name | Secret |
+|---|---|
+| `IG_USER_ID` | el número del paso 2.C |
+| `IG_ACCESS_TOKEN` | el token del paso 2.B |
+
+GitHub los guarda cifrados: nadie puede verlos, ni siquiera vosotros.
+
+### Paso 4 · Probarlo (2 min)
+
+En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run workflow › Run workflow**.
+
+- Si hoy hay parte y aún no se ha publicado, en 1-2 minutos aparece la story en Instagram. ✅
+- Si sale una ✔ verde pero no publica nada, es que hoy ya estaba publicado, que aún no ha salido el parte o que la estación está cerrada. Pinchad en la ejecución para ver el motivo.
+- Si sale una ❌ roja, pinchad en ella y mandadme el texto del paso en rojo.
+
+**A partir de aquí funciona solo.** No hay que tener ningún ordenador encendido.
+
+---
+
+## El día a día
+
+### Escribir la "Nota del coach" (opcional)
+
+- Si **no** escribís nada, la nota muestra las observaciones del parte de Sierra Nevada (por ejemplo, "Aforo limitado").
+- Si queréis poner una nota propia ese día, **antes de las 8:30**:
+  1. En GitHub (también desde el móvil, en el navegador), abrid el archivo `nota.txt`.
+  2. Pulsad el lápiz ✏️, escribid la nota y pulsad **Commit changes**.
+- La nota se usa solo ese día; después de publicar se borra sola.
+- Cabe hasta unas 3 líneas. Si es más larga, la letra se hace más pequeña.
+
+### Cosas que conviene saber
+
+- **Si algo falla** (por ejemplo, Sierra Nevada cambia su web), GitHub os manda un email y ese día no se publica nada raro.
+- **Si la estación no tiene pistas abiertas**, no se publica nada ese día. Se cambia en `config.json` (`publicar_si_cerrada`).
+- **Hora:** nunca publica antes de las 8:30 (`hora_minima` en `config.json`). Lo normal es que salga unos minutos después de que Sierra Nevada suba el parte.
+- **⚠️ En noviembre, al empezar la temporada:** GitHub apaga el robot si pasa 60 días sin actividad, y en verano no la hay. Entrad en **Actions**, pulsad *Parte de nieve a Instagram* y luego **Enable workflow**.
+- Las stories publicadas así no llevan stickers, enlaces ni música.
+
+---
+
+## Para cambiar el diseño (más adelante)
+
+- El diseño original está en `plantilla/original/plantilla.webp`. Al generar el fondo se pasa a los colores del logo (`plantilla/original/logo.jpg`): marrón `#8C7468` y dorado `#F2DEA3`. Para otros colores, cambiad `MARRON`, `DORADO` y `CREMA` al principio de `plantilla/limpiar_fondo.py` y volved a ejecutarlo.
+- Si hacéis una plantilla nueva con **las cajas en el mismo sitio**, sustituid ese archivo y ejecutad:
+  ```bash
+  .venv/bin/python plantilla/limpiar_fondo.py
+  ```
+  Luego subid a GitHub el nuevo `plantilla/assets/fondo.png`.
+- Si las cajas cambian de sitio, hay que ajustar las posiciones en `plantilla/story.html` y en `plantilla/limpiar_fondo.py`. Pedídmelo con la nueva imagen.
+- Para ver cómo queda sin publicar nada: `.venv/bin/python automatizar.py probar`. El resultado se guarda en `salida/prueba.jpg`.
+
+> `guia.html` es un plan antiguo (Make + Placid + Telegram) y ya no se usa.

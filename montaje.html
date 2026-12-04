@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montaje en videollamada</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday checklist two people follow together on a call, calm and exact
+   IDEA a ski-resort trail board: each block is a run with its time, ticked as you go
+   PICTURE the timeline bar of blocks sized by minutes, filling as steps are ticked
+   COLOUR snow white, piste blue band, red for the Telegram-only parts and warnings
+   TYPE Barlow Condensed + Inter
+   LAYOUT blue band with title, switch and time bar; then one column of blocks with numbered checkable steps */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1420);--ink:light-dark(#0d1b2a,#e6edf5);--mute:light-dark(#4a5a6c,#9fb0c3);
+--blue:light-dark(#1755c4,#2a62c9);--ice:light-dark(#eaf2fc,#132236);--line:light-dark(#d5dfeb,#26384f);
+--red:light-dark(#d1232c,#ff5a5f);--ok:light-dark(#1d7a46,#4cc47f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,6vw,54px)}
+h2{font-size:30px}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--ice);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:900px;margin:0 auto}
+.top{background:var(--blue);color:#fff}
+.top p{margin:10px 0 0;max-width:60ch;font-size:17px}
+.row{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:22px}
+.total b{font:700 44px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.total span{display:block;font-size:14px;opacity:.9}
+.sw{display:inline-flex;background:rgba(255,255,255,.15);border-radius:10px;padding:4px;gap:4px}
+.sw button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer}
+.sw button[aria-pressed=true]{background:#fff;color:var(--blue)}
+.sw button:focus-visible{outline:3px solid #ffd400}
+.bar{display:flex;gap:3px;margin-top:22px;height:44px}
+.bar div{position:relative;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden;display:flex;align-items:center;padding:0 8px;font-size:13px;font-weight:600;white-space:nowrap}
+.bar div i{position:absolute;inset:0 auto 0 0;background:rgba(255,255,255,.45);transition:width .3s}
+.bar div span{position:relative}
+.blk{border-top:3px solid var(--ink);padding-top:14px;margin-top:34px}
+.blk header{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.blk .who{color:var(--mute);font-size:15px}
+.min{font:700 22px "Barlow Condensed",sans-serif;color:var(--blue);white-space:nowrap}
+.blk.tg h2::after{content:"solo con Telegram";font:600 13px Inter,sans-serif;color:#fff;background:var(--red);border-radius:5px;padding:3px 7px;margin-left:10px;vertical-align:middle}
+ol{list-style:none;margin:12px 0 0;padding:0;counter-reset:s}
+li{counter-increment:s;border-bottom:1px solid var(--line)}
+li label{display:grid;grid-template-columns:28px 34px minmax(0,1fr);gap:10px;padding:12px 0;cursor:pointer;align-items:start}
+li label::before{content:counter(s);grid-column:2;grid-row:1;width:30px;height:30px;border-radius:50%;background:var(--ice);color:var(--blue);display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif}
+li input{grid-column:1;grid-row:1;width:24px;height:24px;margin:3px 0 0;accent-color:var(--ok)}
+li .t{grid-column:3;grid-row:1}
+li.done .t{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--line)}
+li.tgx label::before{background:var(--red);color:#fff}
+.t{font-weight:600}
+.t ul{list-style:disc;margin:6px 0 0;padding-left:20px;font-weight:400}
+.t ul li{border:0;color:var(--ink);font-size:15px;margin:3px 0;counter-increment:none}
+.t ul li::marker{color:var(--blue)}
+.gl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px;margin-top:12px}
+.gl div{border-top:1px solid var(--line);padding-top:8px;font-size:15px}
+.gl b{display:block}
+@media(max-width:600px){.gl{grid-template-columns:minmax(0,1fr)}}
+.warn{background:var(--ice);border-left:4px solid var(--red);padding:12px 14px;border-radius:6px;margin-top:14px;font-size:15px}
+.hide{display:none}
+.reset{font:600 14px Inter,sans-serif;min-height:44px;padding:0 14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer;margin-top:28px}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:40px;padding-top:14px}
+@media(max-width:600px){.bar div span{display:none}.bar{height:20px}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <h1>Montaje del parte automático en una videollamada</h1>
+  <p>Todo queda en tu cuenta de GitHub: a ti te llegan los avisos y tú guardas las llaves. Sin Telegram: la story se publica sola. Ve marcando cada paso.</p>
+  <div class="row">
+   <div class="total"><b id="tot">≈ 65 min</b><span>una sola vez, más margen por si Meta se atasca</span></div>
+  </div>
+  <div class="bar" id="bar"></div>
+ </div>
+</header>
+
+<main class="band" style="padding-top:8px">
+ <div class="wrap">
+  <div class="blk">
+   <header><h2>Palabras que vais a ver</h2></header>
+   <div class="gl">
+    <div><b>Repositorio</b>Una carpeta en GitHub. La vuestra se llamará parte-nieve.</div>
+    <div><b>Commit</b>Guardar. Cada vez que subís o cambiáis algo, se pulsa Commit changes.</div>
+    <div><b>Token</b>Una llave: un texto largo que da permiso para publicar. Nunca se manda por chat.</div>
+    <div><b>Secret</b>La caja fuerte de GitHub donde se guardan las llaves. Nadie puede verlas.</div>
+    <div><b>Actions / workflow</b>El robot y su horario. En la pestaña Actions veis cada vez que se ha ejecutado.</div>
+    <div><b>Portfolio empresarial</b>El "contenedor" de Meta donde están la página de Facebook y el Instagram de la escuela.</div>
+   </div>
+  </div>
+ </div>
+ <div class="wrap" id="blocks"></div>
+ <div class="wrap">
+  <div class="blk">
+   <header><h2>El día a día</h2><span class="min">opcional</span></header>
+   <p><b>Nota del coach:</b> si no escribís nada, sale lo que pone Sierra Nevada (por ejemplo "Aforo limitado"). Para poner una nota propia ese día, antes de las 8:30 abrid en GitHub el archivo <code>nota.txt</code>, pulsad el lápiz, escribid la nota y Commit changes. Se borra sola después de publicar.</p>
+   <p><b>Cada noviembre:</b> GitHub apaga el robot tras 60 días sin actividad (el verano). Entrad en Actions › Parte de nieve a Instagram › Enable workflow.</p>
+  </div>
+  <button class="reset" type="button" id="reset">Desmarcar todo</button>
+  <footer>Los nombres de los botones de Meta y GitHub pueden variar un poco. Si una pantalla no coincide, haced una captura y me la mandáis.</footer>
+ </div>
+</main>
+
+<script>
+{
+const B=[
+{id:"pre",t:"Antes de empezar",who:"Tú",min:0,steps:[
+["Ten a mano la carpeta escuela-ski-parte de tu ordenador.",["Ya está todo dentro: el robot, la plantilla con vuestro diseño y el horario.","No hay que tocar ningún archivo."]],
+["Ten cerca a tu amigo (o su Facebook) para el bloque de Meta.",["La llave de Instagram tiene que salir del Facebook que administra la página de la escuela.","Si tu amigo te hace administrador de la página y del portfolio de Meta, puedes hacerlo tú solo."]]]},
+{id:"gh",t:"GitHub: crear la carpeta y subir el proyecto",who:"Tú, en el ordenador",min:10,steps:[
+["Entrar en tu cuenta de GitHub.",["Abre github.com en el navegador e inicia sesión (Sign in, arriba a la derecha).","Si no tienes cuenta: Sign up, tu email, contraseña y nombre de usuario. Te llega un código al email."]],
+["Crear la carpeta (repositorio).",["Arriba a la derecha, botón + al lado de tu foto › New repository.","Repository name: parte-nieve","Marca Public (Instagram necesita poder descargar la imagen; dentro no hay ninguna contraseña).","Abajo del todo, botón verde Create repository."]],
+["Hacer visibles los archivos ocultos en el Mac.",["Abre la carpeta escuela-ski-parte en el Finder.","Pulsa a la vez Cmd + Shift + . (punto). Aparecerán carpetas en gris, como .github.","La carpeta .github es el horario del robot: sin ella no funciona."]],
+["Subir los archivos.",["En GitHub verás un recuadro Quick setup con el enlace azul uploading an existing file. Púlsalo.","En el Finder, selecciona todo lo de dentro de escuela-ski-parte MENOS la carpeta .venv (Cmd + clic sobre .venv para quitarla de la selección).","Arrástralo al recuadro grande de GitHub y espera a que termine de subir.","Abajo, botón verde Commit changes (significa guardar)."]],
+["Dar permiso al robot para guardar la imagen.",["Pestaña Settings (rueda dentada, arriba a la derecha de la carpeta).","Menú de la izquierda: Actions › General.","Baja hasta Workflow permissions, marca Read and write permissions y pulsa Save."]]]},
+{id:"meta",t:"La llave de Instagram (Meta)",who:"Con el Facebook que administra la página de la escuela",min:20,steps:[
+["Comprobar el Instagram de la escuela.",["En la app de Instagram: es una cuenta profesional (Empresa) y en Editar perfil › Página está conectada a la página de Facebook de la escuela."]],
+["Crear la app (es solo un formulario).",["Entra en developers.facebook.com. Si es la primera vez, pulsa Empezar y sigue los pasos (puede pedir verificar el móvil y aceptar condiciones).","Mis apps › Crear app. Nombre: Parte nieve. Caso de uso: Otro. Tipo: Empresa. Asóciala al portfolio de la escuela › Crear app.","Dentro de la app, añade el producto Instagram (API de Instagram con inicio de sesión de Facebook)."]],
+["Crear el usuario robot.",["Entra en business.facebook.com › rueda dentada Configuración (abajo a la izquierda).","Usuarios › Usuarios del sistema › Añadir. Nombre: robot-parte. Rol: Administrador.","Con robot-parte seleccionado: Asignar activos. Dale control total sobre la página de Facebook, la cuenta de Instagram y la app Parte nieve › Guardar."]],
+["Generar la llave (token).",["Con robot-parte seleccionado: Generar token. App: Parte nieve. Caducidad: Nunca.","Marca: instagram_basic, instagram_content_publish, pages_show_list, pages_read_engagement, business_management › Generar.","Copia el texto largo (empieza por EAA) a las Notas. Meta solo lo enseña una vez. No lo mandes por ningún chat."]],
+["Sacar el número de la cuenta de Instagram.",["Abre developers.facebook.com/tools/explorer.","Pega la llave en la casilla Access Token.","En la casilla de consulta escribe me/accounts?fields=name,instagram_business_account y pulsa Submit.","Copia el número que sale en instagram_business_account › id (empieza por 1784…)."]]]},
+{id:"keys",t:"Guardar las llaves en GitHub",who:"Tú",min:3,steps:[
+["Abrir la caja fuerte.",["En tu carpeta parte-nieve de GitHub: Settings › Secrets and variables › Actions."]],
+["Primera llave: el número de Instagram.",["Botón verde New repository secret. Name: IG_USER_ID. Secret: el número 1784… › Add secret."]],
+["Segunda llave: el token.",["Otra vez New repository secret. Name: IG_ACCESS_TOKEN. Secret: el texto EAA… › Add secret.","Borra ambas cosas de las Notas: ya están guardadas y nadie puede verlas."]]]},
+{id:"test",t:"Prueba",who:"Tú",min:3,steps:[
+["Lanzar el robot a mano.",["Pestaña Actions (arriba). Si pide activar los workflows, pulsa el botón verde para activarlos.","A la izquierda: Parte de nieve a Instagram › botón Run workflow › Run workflow.","Sale una línea con un círculo amarillo. En 1-2 minutos se pone verde o roja."]],
+["Leer el resultado.",["Verde y la story aparece en Instagram: funciona.","Verde pero no publica nada: hoy ya estaba publicado, el parte no ha salido o la estación está cerrada (pincha en la línea para ver el motivo).","Rojo: pincha en la línea, haz una captura del paso en rojo y mándamela."]],
+["Listo.",["Cada mañana de temporada mira cada 15 minutos (8:00 a 11:45) y publica en cuanto sale el parte, nunca antes de las 8:30.","Si un día falla, GitHub te manda un email."]]]}
+];
+let done={};
+try{done=JSON.parse(localStorage.getItem("montaje")||"{}")}catch(e){done={}}
+const save=()=>{try{localStorage.setItem("montaje",JSON.stringify(done))}catch(e){}};
+const show=s=>true;
+const vis=b=>true;
+const el=document.getElementById("blocks");
+const render=()=>{
+ el.innerHTML=B.map(b=>'<section class="blk'+(b.tg?" tg":"")+(vis(b)?"":" hide")+'"><header><h2>'+b.t+'</h2><span class="min">'+(b.min?b.min+" min":"antes")+'</span></header><div class="who">'+b.who+'</div><ol>'+b.steps.map((s,i)=>{const k=b.id+i;return show(s)?'<li class="'+(done[k]?"done":"")+(s[2]==1?" tgx":"")+'"><label><input type="checkbox" data-k="'+k+'"'+(done[k]?" checked":"")+'><span class="t">'+s[0]+(s[1]&&s[1].length?"<ul>"+s[1].map(x=>"<li>"+x+"</li>").join("")+"</ul>":"")+'</span></label></li>':""}).join("")+'</ol></section>').join("");
+ const bs=B.filter(b=>b.min&&vis(b));
+ const tot=bs.reduce((a,b)=>a+b.min,0);
+ document.getElementById("tot").textContent="≈ "+tot+" min";
+ document.getElementById("bar").innerHTML=bs.map(b=>{const st=b.steps.filter(show);const n=st.filter((s,i)=>done[b.id+b.steps.indexOf(s)]).length;return '<div style="flex:'+b.min+'"><i style="width:'+Math.round(100*n/st.length)+'%"></i><span>'+b.t.split(" (")[0]+" · "+b.min+"′</span></div>"}).join("");
+};
+el.addEventListener("change",e=>{const k=e.target.dataset.k;if(!k)return;done[k]=e.target.checked;save();render()});
+document.getElementById("reset").addEventListener("click",()=>{done={};save();render()});
+render();
+}
+</script>
+</body>
+</html>

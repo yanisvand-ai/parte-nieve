@@ -1,0 +1,211 @@
+"""
+Parte de nieve automático: Sierra Nevada -> plantilla de la escuela -> Instagram.
+
+Pasos (los lanza el workflow de GitHub Actions, también se pueden probar a mano):
+
+    python automatizar.py comprobar   # ¿hay parte de hoy sin publicar? (rápido, sin navegador)
+    python automatizar.py generar     # rellena la plantilla y guarda salida/AAAA-MM-DD.jpg
+    python automatizar.py publicar URL_PUBLICA_DE_LA_IMAGEN
+    python automatizar.py probar      # genera la imagen aunque ya esté publicada (no publica)
+
+Variables de entorno para publicar (secretos de GitHub):
+    IG_USER_ID       ID de la cuenta de Instagram Business
+    IG_ACCESS_TOKEN  token de usuario del sistema de Meta (no caduca)
+"""
+
+import html
+import json
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+from parte_a_campos import campos
+
+RAIZ = Path(__file__).resolve().parent
+URL_PARTE = "https://umb.sierranevada.es/umbraco/api/parte/previsiones?culture=es"
+PUBLICADOS = RAIZ / "publicados.txt"
+NOTA = RAIZ / "nota.txt"
+MADRID = ZoneInfo("Europe/Madrid")
+GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
+TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
+
+
+def config():
+    return json.loads((RAIZ / "config.json").read_text(encoding="utf-8"))
+
+
+def ahora():
+    return datetime.now(MADRID)
+
+
+def leer_parte():
+    req = Request(URL_PARTE, headers={"User-Agent": "Mozilla/5.0 (parte-escuela)"})
+    with urlopen(req, timeout=30) as r:
+        return campos(r.read().decode("utf-8"), "hoy")
+
+
+def ya_publicado(clave):
+    return PUBLICADOS.exists() and clave in PUBLICADOS.read_text(encoding="utf-8").splitlines()
+
+
+def salida_github(**valores):
+    """Pasa valores al siguiente paso del workflow."""
+    fichero = os.environ.get("GITHUB_OUTPUT")
+    for k, v in valores.items():
+        print(f"{k}={v}")
+        if fichero:
+            with open(fichero, "a", encoding="utf-8") as f:
+                f.write(f"{k}={v}\n")
+
+
+def comprobar():
+    cfg = config()
+    hoy = ahora()
+    if hoy.strftime("%H:%M") < cfg.get("hora_minima", "00:00"):
+        print("Aún es pronto para el parte.")
+        return salida_github(listo="false")
+    d = leer_parte()
+    print(f"Parte de Sierra Nevada: {d['fechaParte']} {d['horaParte']} ({d['estadoEstacion']})")
+    if d["fechaParte"] != hoy.strftime("%d/%m/%Y"):
+        print("Todavía no está el parte de hoy.")
+        return salida_github(listo="false")
+    if not d["hayPistas"] and not cfg.get("publicar_si_cerrada"):
+        print("Estación sin pistas abiertas: hoy no se publica.")
+        return salida_github(listo="false")
+    if ya_publicado(d["clave"]):
+        print("El parte de hoy ya está publicado.")
+        return salida_github(listo="false")
+    salida_github(listo="true", clave=d["clave"])
+
+
+def nota_del_coach(d):
+    """Texto de nota.txt si la escuela lo ha escrito; si no, las observaciones de Sierra Nevada."""
+    propia = NOTA.read_text(encoding="utf-8").strip() if NOTA.exists() else ""
+    if propia:
+        return propia
+    obs = [o.lstrip("• ").strip() for o in d["observaciones"].split("\n") if o.strip()]
+    return ". ".join(obs) + "." if obs else ""
+
+
+def temporada(fecha):
+    inicio = fecha.year if fecha.month >= 7 else fecha.year - 1
+    return f"{inicio % 100:02d}/{(inicio + 1) % 100:02d}"
+
+
+def rellenar(plantilla, d):
+    valores = {k: html.escape(str(v)) for k, v in d.items()}
+    valores["diaDosCifras"] = d["dia"].zfill(2)
+    valores["temporada"] = temporada(ahora())
+    valores["horaParte"] = html.escape(":".join(d["horaParte"].split(":")[:2]))  # 8:30:41 -> 8:30
+    valores["nota"] = html.escape(nota_del_coach(d))
+    for k, v in valores.items():
+        plantilla = plantilla.replace("{{" + k + "}}", v)
+    return plantilla
+
+
+def generar(forzar=False):
+    from playwright.sync_api import sync_playwright
+
+    cfg = config()
+    d = leer_parte()
+    if not forzar and ya_publicado(d["clave"]):
+        sys.exit("Ese parte ya está publicado.")
+    formato = cfg.get("formato", "story")
+    ancho, alto = TAMANOS[formato]
+    pagina = rellenar((RAIZ / "plantilla" / f"{formato}.html").read_text(encoding="utf-8"), d)
+    html_tmp = RAIZ / "plantilla" / "_render.html"  # junto a assets/ para que carguen logo y fondo
+    html_tmp.write_text(pagina, encoding="utf-8")
+
+    (RAIZ / "salida").mkdir(exist_ok=True)
+    destino = RAIZ / "salida" / ("prueba.jpg" if forzar else f"{ahora():%Y-%m-%d}.jpg")
+    with sync_playwright() as p:
+        nav = p.chromium.launch()
+        pag = nav.new_page(viewport={"width": ancho, "height": alto})
+        pag.goto(html_tmp.as_uri(), wait_until="networkidle")
+        pag.wait_for_selector("body[data-listo]", state="attached", timeout=30000)
+        pag.screenshot(path=str(destino), type="jpeg", quality=92)
+        nav.close()
+    html_tmp.unlink()
+    (RAIZ / "salida" / "ultimo.json").write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Imagen generada: {destino.relative_to(RAIZ)}")
+    salida_github(imagen=str(destino.relative_to(RAIZ)), clave=d["clave"])
+
+
+def graph(metodo, ruta, **params):
+    params["access_token"] = os.environ["IG_ACCESS_TOKEN"]
+    datos = urlencode(params).encode()
+    url = f"{GRAPH}/{ruta}"
+    if metodo == "GET":
+        req = Request(f"{url}?{datos.decode()}")
+    else:
+        req = Request(url, data=datos, method="POST")
+    try:
+        with urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+    except Exception as e:
+        cuerpo = getattr(e, "read", lambda: b"")().decode(errors="ignore")
+        sys.exit(f"Error de la API de Instagram en {ruta}: {e} {cuerpo}")
+
+
+def esperar_url(url, intentos=20):
+    """raw.githubusercontent.com tarda unos segundos en servir un fichero recién subido."""
+    for _ in range(intentos):
+        try:
+            with urlopen(Request(url, method="HEAD"), timeout=20) as r:
+                if r.status == 200:
+                    return
+        except Exception:
+            pass
+        time.sleep(6)
+    sys.exit(f"La imagen no es accesible en {url}")
+
+
+def publicar(url_imagen):
+    cfg = config()
+    ig = os.environ["IG_USER_ID"]
+    d = json.loads((RAIZ / "salida" / "ultimo.json").read_text(encoding="utf-8"))
+    esperar_url(url_imagen)
+
+    params = {"image_url": url_imagen}
+    if cfg.get("formato", "story") == "story":
+        params["media_type"] = "STORIES"
+    else:
+        params["caption"] = (
+            f"❄️ Parte de nieve · {d['diaSemana'].capitalize()} {d['dia']} {d['mes'].capitalize()}\n"
+            f"{d['pistas']} pistas · {d['km']} km · {d['calidadNieve']} · {d['temperatura']}\n"
+            f"Fuente: Sierra Nevada\n#SierraNevada #esquí #Granada"
+        )
+    contenedor = graph("POST", f"{ig}/media", **params)["id"]
+
+    for _ in range(30):  # Instagram procesa la imagen antes de dejar publicarla
+        estado = graph("GET", contenedor, fields="status_code").get("status_code")
+        if estado == "FINISHED":
+            break
+        if estado == "ERROR":
+            sys.exit("Instagram no pudo procesar la imagen.")
+        time.sleep(5)
+
+    publicado = graph("POST", f"{ig}/media_publish", creation_id=contenedor)
+    with open(PUBLICADOS, "a", encoding="utf-8") as f:
+        f.write(d["clave"] + "\n")
+    NOTA.write_text("", encoding="utf-8")  # la nota del coach es para un solo día
+    print(f"Publicado en Instagram: {publicado.get('id')}")
+
+
+if __name__ == "__main__":
+    accion = sys.argv[1] if len(sys.argv) > 1 else "probar"
+    if accion == "comprobar":
+        comprobar()
+    elif accion == "generar":
+        generar()
+    elif accion == "probar":
+        generar(forzar=True)
+    elif accion == "publicar":
+        publicar(sys.argv[2])
+    else:
+        sys.exit(__doc__)

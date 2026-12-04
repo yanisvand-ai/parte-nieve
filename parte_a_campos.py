@@ -1,0 +1,173 @@
+"""
+Convierte el parte de Sierra Nevada en campos planos para la plantilla de la story.
+
+Fuente (pública, es la que usa la propia web sierranevada.es):
+    https://umb.sierranevada.es/umbraco/api/parte/previsiones?culture=es
+
+Uso: lo importa automatizar.py (GitHub Actions). También vale en Make ("Code > Run code"):
+    - Pasa como entrada el texto JSON que devuelve el módulo HTTP.
+    - Llama a campos(texto_json, modo="hoy") y devuelve el diccionario resultante.
+
+modo="hoy"        -> parte del día (para publicar por la mañana)
+modo="prevision"  -> previsión para mañana (por si algún día se publica la víspera)
+"""
+
+import json
+from datetime import datetime, timedelta
+
+MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
+DIAS = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO"]
+
+# Nombre bonito y zona de cada actividad (clave del JSON -> (zona, texto))
+ACTIVIDADES = {
+    "mirloblanco": ("Pradollano", "Toboganes Mirlo Blanco"),
+    "mirlo2": ("Pradollano", "Trineos Mirlo Blanco"),
+    "trineoruso": ("Pradollano", "Trineo zona Mirlo"),
+    "pistahielo": ("Pradollano", "Pista de hielo"),
+    "camarasborreguiles": ("Borreguiles", "Trineos y toboganes"),
+    "esquinocturno": ("Pradollano", "Esquí nocturno"),
+    "circuitoesquifondo": ("Borreguiles", "Circuito de esquí de fondo"),
+}
+
+TIPOS_REMONTE = [("Tc.", "TC"), ("Ts.", "TS"), ("Tq.", "TQ"), ("Alfombra", "ALF")]
+
+
+def _t(v):
+    return ("" if v is None else str(v)).strip()
+
+
+def _abierto(v):
+    return _t(v).lower() in ("true", "prevision")
+
+
+def _num(v):
+    s = _t(v).replace(",", ".")
+    out = ""
+    for ch in s:
+        if ch.isdigit() or (ch == "." and "." not in out):
+            out += ch
+        elif out:
+            break
+    try:
+        return float(out) if out else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _fmt(n):
+    return str(int(n)) if float(n).is_integer() else str(round(n, 1)).replace(".", ",")
+
+
+def _uv(indice):
+    i = _num(indice)
+    if i <= 2:
+        return "Bajo"
+    if i <= 5:
+        return "Moderado"
+    if i <= 7:
+        return "Alto"
+    if i <= 10:
+        return "Muy alto"
+    return "Extremo"
+
+
+def campos(texto_json, modo="hoy", observacion_extra=""):
+    data = json.loads(texto_json) if isinstance(texto_json, str) else texto_json
+    partes = data.get("Partes") or []
+    hoy = next((p for p in partes if p.get("Name") == "Hoy"), partes[0])
+    prev = next((p for p in partes if p.get("Name") != "Hoy"), hoy)
+    elegido = prev if modo == "prevision" else hoy
+    pn = elegido["Parte"]["partenieve"]
+
+    gen = pn.get("general", {})
+    nieve = pn.get("nieve", {})
+    pistas = pn.get("pistas", {})
+    rem = pn.get("remontes", {})
+    meteo = (pn.get("meteorologia", {}).get("paginas", {}).get("pagina") or [{}])[0]
+
+    # --- Fecha (en modo previsión, el parte es para el día siguiente)
+    fecha = datetime.strptime(_t(gen.get("fecha")), "%d/%m/%Y")
+    if modo == "prevision":
+        fecha += timedelta(days=1)
+
+    # --- Pistas, km y remontes (real si hay; si no, previsto)
+    sufijo = "prevision" if modo == "prevision" else ""
+    n_pistas = _num(pistas.get("@totalpistasprevision" if sufijo else "@totalpistasabiertas"))
+    km = _num(pistas.get("@kilometrosesquiablesprevision" if sufijo else "@kilometrosesquiables"))
+    if km == 0:
+        km = _num(nieve.get("longitud"))
+    km_unidad = "Km"
+    if "km" not in _t(pistas.get("@kilometrosesquiables")).lower() and km >= 100:
+        km, km_unidad = km / 1000, "Km"  # viene en metros
+
+    abiertos = [v["@nombre"] for v in rem.values() if isinstance(v, dict) and _abierto(v.get("#text"))]
+    cuenta = {}
+    for nombre in abiertos:
+        for prefijo, sigla in TIPOS_REMONTE:
+            if nombre.startswith(prefijo):
+                cuenta[sigla] = cuenta.get(sigla, 0) + 1
+                break
+    desglose = " - ".join(f"{cuenta[s]} {s}" for _, s in TIPOS_REMONTE if s in cuenta)
+
+    # --- Zonas con alguna pista abierta
+    zonas = []
+    for pag in pistas.get("paginas", {}).get("pagina", []):
+        for z in pag.get("zona", []):
+            if any(isinstance(v, dict) and _abierto(v.get("@estado")) for v in z.values()):
+                zonas.append(z.get("@nombre", ""))
+
+    # --- Actividades abiertas agrupadas por zona
+    por_zona = {}
+    for clave, v in pn.get("actividades", {}).items():
+        if isinstance(v, dict) and _abierto(v.get("#text")):
+            zona, texto = ACTIVIDADES.get(clave, ("Otras", _t(v.get("@nombre"))))
+            por_zona.setdefault(zona, []).append(texto)
+
+    # --- Observaciones: frases del texto de apertura + la que añada la escuela
+    obs = [f.strip() for f in _t(gen.get("textoprevisionapertura")).split(".") if f.strip()]
+    if _t(observacion_extra):
+        obs.append(_t(observacion_extra))
+
+    t_min = _t(meteo.get("mintemperaturaprevistaborreguiles")) or _t(meteo.get("temperaturaveleta"))
+    t_max = _t(meteo.get("maxtemperaturaprevistaborreguiles")) or _t(meteo.get("temperaturaborreguiles"))
+
+    return {
+        # clave: una story por día y modo (para no publicar dos veces)
+        "clave": f"{_t(gen.get('fecha'))} {modo}",
+        # fechaParte: día en que Sierra Nevada actualizó el parte (DD/MM/YYYY)
+        "fechaParte": _t(gen.get("fecha")),
+        "horaParte": _t(gen.get("hora")),
+        "estadoEstacion": _t(pn.get("estadoestacion")),
+        "hayPistas": n_pistas > 0,
+        "dia": str(fecha.day),
+        "mes": MESES[fecha.month - 1],
+        "anio": str(fecha.year)[-2:],
+        "diaSemana": DIAS[fecha.weekday()],
+        "pistas": _fmt(n_pistas),
+        "km": _fmt(km),
+        "kmUnidad": km_unidad,
+        "desnivel": _fmt(_num(nieve.get("desnivel"))),
+        "remontes": str(len(abiertos)),
+        "remontesDesglose": desglose,
+        "zonas": ", ".join(zonas),
+        "calidadNieve": _t(nieve.get("calidadnieve") or nieve.get("calidadborreguiles")),
+        "espesor": f"{_t(nieve.get('espesorminimo'))}-{_t(nieve.get('espesormaximo'))}",
+        "temperatura": f"{t_min}°C a {t_max}°C",
+        "viento": _t(meteo.get("vientoborreguiles") or meteo.get("vientoveleta")),
+        "estadoCielo": _t(meteo.get("estadocieloborreguiles")),
+        "visibilidad": _t(meteo.get("visibilidadborreguiles")),
+        "uv": _uv(nieve.get("indiceuv")),
+        "textoPrevision": _t(meteo.get("textoprevision0dia")),
+        "actividadesPradollano": ", ".join(por_zona.get("Pradollano", [])),
+        "actividadesBorreguiles": ", ".join(por_zona.get("Borreguiles", [])),
+        "actividadesOtras": ", ".join(por_zona.get("Otras", [])),
+        "observaciones": "\n".join(f"• {o}" for o in obs),
+    }
+
+
+if __name__ == "__main__":
+    import sys
+
+    texto = open(sys.argv[1], encoding="utf-8").read()
+    modo = sys.argv[2] if len(sys.argv) > 2 else "hoy"
+    print(json.dumps(campos(texto, modo), ensure_ascii=False, indent=2))
