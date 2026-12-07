@@ -105,12 +105,12 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 
 ## Para cambiar el diseño (más adelante)
 
-- El diseño original está en `plantilla/original/plantilla.webp`. Al generar el fondo se pasa a los colores del logo (`plantilla/original/logo.jpg`): marrón `#8C7468` y dorado `#F2DEA3`. Para otros colores, cambiad `MARRON`, `DORADO` y `CREMA` al principio de `plantilla/limpiar_fondo.py` y volved a ejecutarlo.
+- El diseño está en `plantilla/original/parte-nieve-2026-12-07.png` (ya con los colores de la escuela). `plantilla/limpiar_fondo.py` le quita los huecos de los datos y genera `plantilla/assets/fondo.png`, que es lo que usa la story.
 - Si hacéis una plantilla nueva con **las cajas en el mismo sitio**, sustituid ese archivo y ejecutad:
   ```bash
   .venv/bin/python plantilla/limpiar_fondo.py
   ```
-  Luego subid a GitHub el nuevo `plantilla/assets/fondo.png`.
+  Para comprobar cómo queda. No hace falta subir `fondo.png`: el robot lo genera solo antes de cada story.
 - Si las cajas cambian de sitio, hay que ajustar las posiciones en `plantilla/story.html` y en `plantilla/limpiar_fondo.py`. Pedídmelo con la nueva imagen.
 - Para ver cómo queda sin publicar nada: `.venv/bin/python automatizar.py probar`. El resultado se guarda en `salida/prueba.jpg`.
 
