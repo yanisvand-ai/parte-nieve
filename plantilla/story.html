@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <!--
   Story de Ski Performance Academy (1080 x 1920).
-  El diseño está en assets/fondo.png (la plantilla original sin los huecos y en los colores del logo:
-  marrón #8C7468 y dorado #F2DEA3; ver limpiar_fondo.py).
+  El diseño está en assets/fondo.png (plantilla/original/parte-nieve-2026-12-07.png sin los huecos de los datos;
+  ver limpiar_fondo.py).
   Aquí solo se colocan los datos encima. Los {{campos}} los rellena automatizar.py.
 -->
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Inter:wght@400;500;600;700&display=block" rel="stylesheet">
@@ -14,35 +14,35 @@
   html, body { width: 1080px; height: 1920px; overflow: hidden; }
   body {
     background: #8c7468 url('assets/fondo.png') 0 0 / 1080px 1920px no-repeat;
-    color: #fcf8f0;
+    color: #f2efea;
     font-family: 'Inter', sans-serif;
     position: relative;
   }
   .abs { position: absolute; white-space: nowrap; }
   .ancha { font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 600; line-height: 1; }
-  .gris { color: #e6ded5; }
+  .gris { color: #d6cec7; }
   .espaciado { font-weight: 600; letter-spacing: .28em; text-transform: uppercase; }
 
   /* Cabecera y fecha (alineado a la derecha, x = 996) */
   #temporada { right: 84px; top: 205px; font-size: 30px; }
-  #dia { right: 86px; top: 532px; font-size: 127px; letter-spacing: -.01em; }
-  #fecha { right: 84px; top: 666px; font-size: 19px; letter-spacing: .21em; margin-right: -.21em; }
+  #dia { right: 85px; top: 610px; font-size: 133px; letter-spacing: -.01em; }
+  #fecha { right: 84px; top: 753px; font-size: 19px; letter-spacing: .21em; margin-right: -.21em; }
 
-  /* Fila 1: 4 cajas (x = 84, 338, 566, 794) */
-  .grande { top: 862px; font-size: 64px; }
-  .grande small, .media small { font-size: .42em; font-stretch: 100%; font-weight: 600; color: #e6ded5; margin-left: 8px; letter-spacing: .05em; }
-  .detalle { top: 948px; font-size: 16px; color: #e6ded5; letter-spacing: .08em; font-weight: 600; }
+  /* Fila 1: 4 cajas (x = 84, 338, 566, 794; y = 840-1071) */
+  .grande { top: 925px; font-size: 64px; }
+  .grande small, .media small { font-size: .42em; font-stretch: 100%; font-weight: 600; color: #d6cec7; margin-left: 8px; letter-spacing: .05em; }
+  .detalle { top: 1011px; font-size: 16px; color: #d6cec7; letter-spacing: .08em; font-weight: 600; }
 
   /* Zonas abiertas */
   #zonas {
-    left: 342px; top: 1001px; width: 654px; height: 91px; white-space: normal;
+    left: 342px; top: 1073px; width: 654px; height: 110px; white-space: normal;
     display: flex; align-items: center; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: .02em;
   }
 
-  /* Filas 2 y 3: 3 cajas (x = 84, 414, 718) */
+  /* Filas 2 y 3: 3 cajas (x = 84, 414, 718; y = 1184-1405 y 1406-1627) */
   .media { font-size: 46px; }
-  .f2 { top: 1190px; }
-  .f3 { top: 1400px; }
+  .f2 { top: 1289px; }
+  .f3 { top: 1521px; }
 </style>
 </head>
 <body>
