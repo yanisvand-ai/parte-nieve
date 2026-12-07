@@ -16,6 +16,7 @@ Variables de entorno para publicar (secretos de GitHub):
 import html
 import json
 import os
+import runpy
 import sys
 import time
 from datetime import datetime
@@ -117,6 +118,8 @@ def generar(forzar=False):
         sys.exit("Ese parte ya está publicado.")
     formato = cfg.get("formato", "story")
     ancho, alto = TAMANOS[formato]
+    # Genera assets/fondo.png a partir de la plantilla de plantilla/original (sin los huecos de los datos)
+    runpy.run_path(str(RAIZ / "plantilla" / "limpiar_fondo.py"), run_name="__main__")
     pagina = rellenar((RAIZ / "plantilla" / f"{formato}.html").read_text(encoding="utf-8"), d)
     html_tmp = RAIZ / "plantilla" / "_render.html"  # junto a assets/ para que carguen logo y fondo
     html_tmp.write_text(pagina, encoding="utf-8")
