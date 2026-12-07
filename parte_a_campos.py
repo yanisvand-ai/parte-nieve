@@ -14,6 +14,7 @@ modo="prevision"  -> previsión para mañana (por si algún día se publica la v
 
 import json
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
 DIAS = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO"]
@@ -77,6 +78,17 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
     hoy = next((p for p in partes if p.get("Name") == "Hoy"), partes[0])
     prev = next((p for p in partes if p.get("Name") != "Hoy"), hoy)
     elegido = prev if modo == "prevision" else hoy
+    if modo == "hoy":
+        # Por la mañana el parte del día sale antes en el bloque "Previsión" (es el que
+        # enseña la web); "Hoy" no se actualiza hasta que abre la estación. Si "Hoy" aún
+        # es de ayer y "Previsión" es de esta mañana, se usa "Previsión".
+        fecha_hoy = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y")
+        g_hoy = hoy["Parte"]["partenieve"].get("general", {})
+        g_prev = prev["Parte"]["partenieve"].get("general", {})
+        hora_prev = _t(g_prev.get("hora")).split(":")[0]
+        if (_t(g_hoy.get("fecha")) != fecha_hoy and _t(g_prev.get("fecha")) == fecha_hoy
+                and hora_prev.isdigit() and int(hora_prev) < 14):
+            elegido = prev
     pn = elegido["Parte"]["partenieve"]
 
     gen = pn.get("general", {})
