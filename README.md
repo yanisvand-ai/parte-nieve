@@ -3,7 +3,7 @@
 Cada mañana de temporada, sin que nadie haga nada:
 
 1. Un "robot" gratuito de GitHub se pone en marcha de madrugada y mira cada minuto si Sierra Nevada ha subido el parte de hoy (suele salir hacia las 8:05).
-2. En cuanto está, coge los datos y rellena vuestra plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, visibilidad, UV, fecha y temporada).
+2. En cuanto está, coge los datos y rellena vuestra plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, calidad de nieve, UV, fecha y temporada). Si el espesor ha subido desde el último parte, añade abajo "Nieve nueva: +X cm" (lo calcula con `historial.json`).
 3. Publica la story en el Instagram de la escuela.
 4. Se apunta que ese día ya está publicado, para no repetirlo.
 
