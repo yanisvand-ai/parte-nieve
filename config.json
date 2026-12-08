@@ -1,5 +1,7 @@
 {
-  "hora_minima": "08:30",
+  "hora_minima": "07:30",
+  "esperar_hasta": "10:30",
+  "esperar_cada_segundos": 60,
   "publicar_si_cerrada": false,
   "formato": "story"
 }
