@@ -47,7 +47,7 @@ jobs:
           git config user.name "parte-bot"
           git config user.email "parte-bot@users.noreply.github.com"
           git add "${{ steps.generar.outputs.imagen }}"
-          git commit -m "Story ${{ steps.generar.outputs.clave }}"
+          git diff --cached --quiet || git commit -m "Story ${{ steps.generar.outputs.clave }}"
           git push
           echo "url=https://raw.githubusercontent.com/${{ github.repository }}/$(git rev-parse HEAD)/${{ steps.generar.outputs.imagen }}" >> "$GITHUB_OUTPUT"
 
