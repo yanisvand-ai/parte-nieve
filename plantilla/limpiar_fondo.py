@@ -1,5 +1,6 @@
 """
 Quita de la plantilla de diseño los huecos de los datos (rayitas grises, fecha, día y temporada)
+y el título de la caja que ha cambiado (Visibilidad -> Calidad de nieve),
 y guarda el resultado como plantilla/assets/fondo.png. Los datos se pintan encima con story.html.
 
 La plantilla (plantilla/original/parte-nieve-2026-12-07.png) ya viene con los colores de la escuela
@@ -35,6 +36,18 @@ ZONAS = [
     ((72, 1530, 179, 1556), (0, -40)),     # cielo
     ((402, 1530, 509, 1556), (0, -40)),    # visibilidad
     ((706, 1530, 813, 1556), (0, -40)),    # índice UV
+    ((406, 1437, 562, 1464), (0, 36)),     # título "VISIBILIDAD" (ahora es "CALIDAD DE NIEVE", lo pone story.html)
+    # Fila 1: los títulos se escriben centrados desde story.html
+    ((76, 872, 170, 897), (0, 36)),        # "PISTAS"
+    ((330, 872, 524, 897), (0, 36)),       # "KM ESQUIABLES"
+    ((558, 872, 681, 897), (0, 36)),       # "DESNIVEL"
+    ((786, 872, 921, 897), (0, 36)),       # "REMONTES"
+    ((309, 836, 317, 1071), (-16, 0)),     # línea entre Pistas y Km (se mueve a x = 274)
+]
+
+# Líneas que se mueven: (x0, y0, x1, y1) de la línea original, x nueva
+MOVER = [
+    ((312, 839, 314, 1071), 274),          # Pistas más estrecha, Km esquiables más ancha
 ]
 
 
@@ -54,6 +67,9 @@ def main():
         # corrige el tono para que el parche no se note (el fondo es un degradado)
         parche += media_borde(a, x0, y0, x1, y1) - media_borde(a, x0 + dx, y0 + dy, x1 + dx, y1 + dy)
         b[y0:y1, x0:x1] = parche
+    for (x0, y0, x1, y1), nueva in MOVER:
+        linea = a[y0:y1, x0:x1] - media_borde(a, x0, y0 + 2, x1, y1 - 2) + media_borde(b, nueva, y0 + 2, nueva + x1 - x0, y1 - 2)
+        b[y0:y1, nueva:nueva + x1 - x0] = linea
     DESTINO.parent.mkdir(exist_ok=True)
     Image.fromarray(b.clip(0, 255).astype("uint8")).save(DESTINO, optimize=True)
     print(f"Fondo limpio: {DESTINO.relative_to(AQUI.parent)}")
