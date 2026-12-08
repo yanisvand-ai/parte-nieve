@@ -2,7 +2,7 @@
 
 Cada mañana de temporada, sin que nadie haga nada:
 
-1. Un "robot" gratuito de GitHub mira cada 15 minutos (de 8:00 a 11:45) si Sierra Nevada ha subido el parte de hoy.
+1. Un "robot" gratuito de GitHub se pone en marcha de madrugada y mira cada minuto si Sierra Nevada ha subido el parte de hoy (suele salir hacia las 8:05).
 2. En cuanto está, coge los datos y rellena vuestra plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, visibilidad, UV, fecha y temporada).
 3. Publica la story en el Instagram de la escuela.
 4. Se apunta que ese día ya está publicado, para no repetirlo.
@@ -97,7 +97,7 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 
 - **Si algo falla** (por ejemplo, Sierra Nevada cambia su web), GitHub os manda un email y ese día no se publica nada raro.
 - **Si la estación no tiene pistas abiertas**, no se publica nada ese día. Se cambia en `config.json` (`publicar_si_cerrada`).
-- **Hora:** nunca publica antes de las 8:30 (`hora_minima` en `config.json`). Lo normal es que salga unos minutos después de que Sierra Nevada suba el parte.
+- **Hora:** publica 1-2 minutos después de que Sierra Nevada suba el parte (normalmente hacia las 8:05-8:07). Si un día no sale el parte, deja de esperar a las 10:30 (`esperar_hasta` en `config.json`) y ese día no publica.
 - **⚠️ En noviembre, al empezar la temporada:** GitHub apaga el robot si pasa 60 días sin actividad, y en verano no la hay. Entrad en **Actions**, pulsad *Parte de nieve a Instagram* y luego **Enable workflow**.
 - Las stories publicadas así no llevan stickers, enlaces ni música.
 
