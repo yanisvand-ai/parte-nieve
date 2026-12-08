@@ -20,7 +20,7 @@ import os
 import runpy
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -32,6 +32,8 @@ RAIZ = Path(__file__).resolve().parent
 URL_PARTE = "https://umb.sierranevada.es/umbraco/api/parte/previsiones?culture=es"
 PUBLICADOS = RAIZ / "publicados.txt"
 NOTA = RAIZ / "nota.txt"
+HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado, para calcular la nieve nueva
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MADRID = ZoneInfo("Europe/Madrid")
 GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
@@ -110,6 +112,57 @@ def esperar():
         time.sleep(cada)
 
 
+def espesor_cm(texto):
+    """'20-40' -> (20, 40). None si no se puede leer."""
+    try:
+        minimo, maximo = (int(x) for x in str(texto).split("-")[:2])
+        return minimo, maximo
+    except ValueError:
+        return None
+
+
+def leer_historial():
+    return json.loads(HISTORIAL.read_text(encoding="utf-8")) if HISTORIAL.exists() else {}
+
+
+def fecha_parte(d):
+    return datetime.strptime(d["fechaParte"], "%d/%m/%Y").date()
+
+
+def nieve_nueva(d):
+    """Compara el espesor de hoy con el último día guardado. Devuelve p. ej. '+10-20 cm desde ayer' o ''."""
+    hoy = fecha_parte(d)
+    actual = espesor_cm(d.get("espesor"))
+    historial = leer_historial()
+    anteriores = sorted(f for f in historial if f < hoy.isoformat())
+    if not actual or not anteriores:
+        return ""
+    anterior = date.fromisoformat(anteriores[-1])
+    dias = (hoy - anterior).days
+    if dias > 7:  # si hace mucho del último parte, la comparación ya no dice nada
+        return ""
+    (min_antes, max_antes), (min_hoy, max_hoy) = historial[anteriores[-1]], actual
+    sube_min, sube_max = min_hoy - min_antes, max_hoy - max_antes
+    alto, bajo = max(sube_min, sube_max), min(sube_min, sube_max)
+    if alto < 5:
+        return ""
+    if bajo == alto:
+        cm = f"+{alto} cm"
+    elif bajo > 0:
+        cm = f"+{bajo}-{alto} cm"
+    else:
+        cm = f"hasta +{alto} cm"
+    return f"{cm} desde ayer" if dias == 1 else f"{cm} desde el {DIAS[anterior.weekday()]}"
+
+
+def guardar_historial(d):
+    espesor = espesor_cm(d.get("espesor"))
+    if espesor:
+        historial = leer_historial()
+        historial[fecha_parte(d).isoformat()] = list(espesor)
+        HISTORIAL.write_text(json.dumps(historial, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def nota_del_coach(d):
     """Texto de nota.txt si la escuela lo ha escrito; si no, las observaciones de Sierra Nevada."""
     propia = NOTA.read_text(encoding="utf-8").strip() if NOTA.exists() else ""
@@ -142,6 +195,7 @@ def generar(forzar=False):
     d = leer_parte()
     if not forzar and ya_publicado(d["clave"]):
         sys.exit("Ese parte ya está publicado.")
+    d["nieveNueva"] = nieve_nueva(d)
     formato = cfg.get("formato", "story")
     ancho, alto = TAMANOS[formato]
     # Genera assets/fondo.png a partir de la plantilla de plantilla/original (sin los huecos de los datos)
@@ -222,6 +276,7 @@ def publicar(url_imagen):
     publicado = graph("POST", f"{ig}/media_publish", creation_id=contenedor)
     with open(PUBLICADOS, "a", encoding="utf-8") as f:
         f.write(d["clave"] + "\n")
+    guardar_historial(d)
     NOTA.write_text("", encoding="utf-8")  # la nota del coach es para un solo día
     print(f"Publicado en Instagram: {publicado.get('id')}")
 
