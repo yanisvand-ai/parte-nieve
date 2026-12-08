@@ -28,10 +28,15 @@
   #dia { right: 85px; top: 610px; font-size: 133px; letter-spacing: -.01em; }
   #fecha { right: 84px; top: 753px; font-size: 19px; letter-spacing: .21em; margin-right: -.21em; }
 
-  /* Fila 1: 4 cajas (x = 84, 338, 566, 794; y = 840-1071) */
-  .grande { top: 925px; font-size: 64px; }
+  /* Fila 1: 4 cajas con título y dato centrados (líneas en x = 274, 540, 768; y = 840-1071) */
+  .caja { position: absolute; top: 840px; height: 231px; }
+  .caja > * { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .caja .etiqueta { top: 36px; margin-left: .09em; }
+  .caja .grande { top: 85px; }
+  .caja .detalle { top: 171px; margin-left: .04em; }
+  .grande { font-size: 64px; }
   .grande small, .media small { font-size: .42em; font-stretch: 100%; font-weight: 600; color: #d6cec7; margin-left: 8px; letter-spacing: .05em; }
-  .detalle { top: 1011px; font-size: 16px; color: #d6cec7; letter-spacing: .08em; font-weight: 600; }
+  .detalle { font-size: 16px; color: #d6cec7; letter-spacing: .08em; font-weight: 600; }
 
   /* Zonas abiertas */
   #zonas {
@@ -43,6 +48,22 @@
   .media { font-size: 46px; }
   .f2 { top: 1289px; }
   .f3 { top: 1521px; }
+
+  /* Título nuevo (el de la plantilla decía "Visibilidad"), mismo estilo que los demás títulos */
+  .etiqueta { font-weight: 600; font-size: 18px; letter-spacing: .18em; text-transform: uppercase; color: #d6cec7; line-height: 1; }
+
+  /* Iconos en la esquina superior derecha de las cajas de abajo (dorado del logo) */
+  .icono { position: absolute; width: 30px; height: 30px; fill: none; stroke: #f2dea2; stroke-width: 1.6;
+           stroke-linecap: round; stroke-linejoin: round; }
+  .i2 { top: 1213px; } .i3 { top: 1435px; }
+  .c1 { left: 344px; } .c2 { left: 648px; } .c3 { left: 966px; }
+
+  /* Nieve nueva: solo aparece si el espesor ha subido desde el último parte */
+  #nueva { position: absolute; left: 84px; top: 1650px; width: 912px; height: 106px; display: flex; align-items: center; gap: 22px; }
+  #nueva svg { width: 54px; height: 54px; flex: none; position: static; }
+  #nueva .etiqueta { color: #f2dea2; margin-bottom: 12px; }
+  #nueva .valor { font-size: 46px; }
+  #nueva.vacio { display: none; }
 </style>
 </head>
 <body>
@@ -50,11 +71,23 @@
   <div id="dia" class="abs ancha">{{diaDosCifras}}</div>
   <div id="fecha" class="abs espaciado gris">{{mes}} {{anio}} · {{diaSemana}}</div>
 
-  <div class="abs ancha grande" style="left:84px"  data-max="210">{{pistas}}</div>
-  <div class="abs ancha grande" style="left:338px" data-max="188">{{km}}<small>KM</small></div>
-  <div class="abs ancha grande" style="left:566px" data-max="188">{{desnivel}}<small>M</small></div>
-  <div class="abs ancha grande" style="left:794px" data-max="200">{{remontes}}</div>
-  <div class="abs detalle" style="left:794px" data-max="200">{{remontesDesglose}}</div>
+  <div class="caja" style="left:84px;  width:190px">
+    <div class="etiqueta">Pistas</div>
+    <div class="ancha grande" data-max="170">{{pistas}}</div>
+  </div>
+  <div class="caja" style="left:274px; width:266px">
+    <div class="etiqueta">Km esquiables</div>
+    <div class="ancha grande" data-max="240">{{km}}<small>KM</small></div>
+  </div>
+  <div class="caja" style="left:540px; width:228px">
+    <div class="etiqueta">Desnivel</div>
+    <div class="ancha grande" data-max="206">{{desnivel}}<small>M</small></div>
+  </div>
+  <div class="caja" style="left:768px; width:228px">
+    <div class="etiqueta">Remontes</div>
+    <div class="ancha grande" data-max="206">{{remontes}}</div>
+    <div class="detalle" data-max="206">{{remontesDesglose}}</div>
+  </div>
 
   <div id="zonas" class="abs"><span>{{zonas}}</span></div>
 
@@ -62,10 +95,46 @@
   <div class="abs ancha media f2" style="left:414px" data-max="260">{{temperatura}}</div>
   <div class="abs ancha media f2" style="left:718px" data-max="275">{{viento}}<small>KM/H</small></div>
   <div class="abs ancha media f3" style="left:84px"  data-max="285">{{estadoCielo}}</div>
-  <div class="abs ancha media f3" style="left:414px" data-max="260">{{visibilidad}}</div>
+  <div class="abs ancha media f3" style="left:414px" data-max="260">{{calidadNieve}}</div>
   <div class="abs ancha media f3" style="left:718px" data-max="275">{{uv}}</div>
 
+  <div class="abs etiqueta" style="left:413px; top:1442px">Calidad de nieve</div>
+
+  <svg class="icono i2 c1" viewBox="0 0 24 24"><path d="M6 3h4M8 3v13M6 16h4"/><path d="M14 6h4M14 9.5h3M14 13h4"/><path d="M3 20c3-1.6 6-1.6 9 0s6 1.6 9 0"/></svg>
+  <svg class="icono i2 c2" viewBox="0 0 24 24"><path d="M10 14.2V5a2 2 0 0 1 4 0v9.2a4 4 0 1 1-4 0z"/><path d="M12 9v8"/><circle cx="12" cy="17.6" r="1.4" fill="#f2dea2"/></svg>
+  <svg class="icono i2 c3" viewBox="0 0 24 24"><path d="M3 8.5h10.5a2.75 2.75 0 1 0-2.75-2.75M3 12.5h15a3 3 0 1 1-3 3M3 16.5h7"/></svg>
+  <svg class="icono i3 c1" id="icono-cielo" viewBox="0 0 24 24"></svg>
+  <svg class="icono i3 c2" viewBox="0 0 24 24"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.5 3.8 12 6.2l2.5-2.4M9.5 20.2 12 17.8l2.5 2.4M3.4 10.6l3.3-.9-.9-3.3M20.6 13.4l-3.3.9.9 3.3M3.4 13.4l3.3.9-.9 3.3M20.6 10.6l-3.3-.9.9-3.3"/></svg>
+  <svg class="icono i3 c3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+
+  <div id="nueva">
+    <svg class="icono" viewBox="0 0 24 24"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.5 3.8 12 6.2l2.5-2.4M9.5 20.2 12 17.8l2.5 2.4M3.4 10.6l3.3-.9-.9-3.3M20.6 13.4l-3.3.9.9 3.3M3.4 13.4l3.3.9-.9 3.3M20.6 10.6l-3.3-.9.9-3.3"/></svg>
+    <div>
+      <div class="etiqueta">Nieve nueva</div>
+      <div class="ancha valor">{{nieveNueva}}</div>
+    </div>
+  </div>
+
   <script>
+    // Icono del cielo según el texto del parte
+    const CIELO = {
+      sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+      solnube: '<path d="M9.5 3.2v1.6M4.3 5.3l1.1 1.1M2.6 10.4h1.6M14.6 5.3l-1.1 1.1"/><path d="M6.4 11.6a3.4 3.4 0 0 1 6.3-2.4"/><path d="M8.5 20h9a3.5 3.5 0 0 0 .2-7 4.6 4.6 0 0 0-8.8.9A3.1 3.1 0 0 0 8.5 20z"/>',
+      nube: '<path d="M7 19h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1A3.5 3.5 0 0 0 7 19z"/>',
+      nieve: '<path d="M7 15h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1A3.5 3.5 0 0 0 7 15z"/><path d="M8 18.5v.01M12 18.5v.01M16 18.5v.01M10 21.5v.01M14 21.5v.01" stroke-width="2.4"/>',
+      lluvia: '<path d="M7 15h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1A3.5 3.5 0 0 0 7 15z"/><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/>',
+      niebla: '<path d="M7 12.5h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1"/><path d="M3 15.5h18M5 18.5h14M8 21.5h8"/>'
+    };
+    const cielo = document.querySelectorAll('.f3')[0].textContent.toLowerCase();
+    const tipo = /niev|nev/.test(cielo) ? 'nieve' : /lluv|chubas|tormen/.test(cielo) ? 'lluvia'
+      : /niebla|bruma|neblin/.test(cielo) ? 'niebla' : /parcial|interval|poco nub|claros/.test(cielo) ? 'solnube'
+      : /nub|cubiert/.test(cielo) ? 'nube' : /despej|solead/.test(cielo) ? 'sol' : 'solnube';
+    document.getElementById('icono-cielo').innerHTML = CIELO[tipo];
+
+    // El bloque de nieve nueva solo se ve si hay nieve nueva
+    const nueva = document.querySelector('#nueva .valor');
+    if (!nueva.textContent.trim()) document.getElementById('nueva').classList.add('vacio');
+
     // Si un texto no cabe en su caja, se estrecha la letra y luego se reduce el tamaño.
     document.fonts.ready.then(() => {
       document.querySelectorAll('[data-max]').forEach(el => {
