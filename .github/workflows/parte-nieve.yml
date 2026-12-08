@@ -2,10 +2,15 @@ name: Parte de nieve a Instagram
 
 on:
   schedule:
-    # Cada 15 min de 07:00 a 10:45 UTC (08:00-11:45 en Granada en invierno),
-    # solo de noviembre a mayo. Publica una vez al día, en cuanto sale el parte.
-    - cron: "*/15 7-10 * 1-5,11,12 *"
-  workflow_dispatch: {}   # botón "Run workflow" para lanzarlo a mano
+    # El robot arranca de madrugada, deja el navegador preparado y espera dentro del trabajo
+    # a que Sierra Nevada suba el parte: lo mira cada minuto y lo publica en cuanto sale (~8:05).
+    # Dos arranques por si GitHub retrasa o se salta uno (el segundo espera a que acabe el primero
+    # y, si ya está publicado, no hace nada) y una repesca a media mañana. Solo de noviembre a mayo.
+    # Horas en UTC: 04:47 y 05:47 = 05:47 y 06:47 en España en invierno (06:47 y 07:47 en verano).
+    - cron: "47 4 * 1-5,11,12 *"
+    - cron: "47 5 * 1-5,11,12 *"
+    - cron: "37 8 * 1-5,11,12 *"
+  workflow_dispatch: {} # botón "Run workflow" para lanzarlo a mano
 
 permissions:
   contents: write
@@ -17,7 +22,7 @@ concurrency:
 jobs:
   parte:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
 
@@ -25,15 +30,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: ¿Hay parte nuevo?
-        id: comprobar
-        run: python automatizar.py comprobar
-
       - name: Instalar navegador
-        if: steps.comprobar.outputs.listo == 'true'
         run: |
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
+
+      - name: Esperar al parte de hoy
+        id: comprobar
+        run: python automatizar.py esperar
 
       - name: Rellenar la plantilla
         id: generar
@@ -48,6 +52,7 @@ jobs:
           git config user.email "parte-bot@users.noreply.github.com"
           git add "${{ steps.generar.outputs.imagen }}"
           git diff --cached --quiet || git commit -m "Story ${{ steps.generar.outputs.clave }}"
+          git pull --rebase --autostash
           git push
           echo "url=https://raw.githubusercontent.com/${{ github.repository }}/$(git rev-parse HEAD)/${{ steps.generar.outputs.imagen }}" >> "$GITHUB_OUTPUT"
 
@@ -63,4 +68,5 @@ jobs:
         run: |
           git add publicados.txt nota.txt
           git commit -m "Publicado ${{ steps.generar.outputs.clave }}"
+          git pull --rebase --autostash
           git push
