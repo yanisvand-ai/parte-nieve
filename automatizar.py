@@ -4,6 +4,7 @@ Parte de nieve automático: Sierra Nevada -> plantilla de la escuela -> Instagra
 Pasos (los lanza el workflow de GitHub Actions, también se pueden probar a mano):
 
     python automatizar.py comprobar   # ¿hay parte de hoy sin publicar? (rápido, sin navegador)
+    python automatizar.py esperar     # repite la comprobación cada minuto hasta que sale el parte
     python automatizar.py generar     # rellena la plantilla y guarda salida/AAAA-MM-DD.jpg
     python automatizar.py publicar URL_PUBLICA_DE_LA_IMAGEN
     python automatizar.py probar      # genera la imagen aunque ya esté publicada (no publica)
@@ -64,24 +65,49 @@ def salida_github(**valores):
                 f.write(f"{k}={v}\n")
 
 
-def comprobar():
+def revisar():
+    """Mira si hay parte de hoy sin publicar. Devuelve (listo, clave, motivo)."""
     cfg = config()
     hoy = ahora()
     if hoy.strftime("%H:%M") < cfg.get("hora_minima", "00:00"):
-        print("Aún es pronto para el parte.")
-        return salida_github(listo="false")
+        return False, None, "Aún es pronto para el parte."
     d = leer_parte()
     print(f"Parte de Sierra Nevada: {d['fechaParte']} {d['horaParte']} ({d['estadoEstacion']})")
     if d["fechaParte"] != hoy.strftime("%d/%m/%Y"):
-        print("Todavía no está el parte de hoy.")
-        return salida_github(listo="false")
+        return False, None, "Todavía no está el parte de hoy."
     if not d["hayPistas"] and not cfg.get("publicar_si_cerrada"):
-        print("Estación sin pistas abiertas: hoy no se publica.")
-        return salida_github(listo="false")
+        return False, None, "Estación sin pistas abiertas: hoy no se publica."
     if ya_publicado(d["clave"]):
-        print("El parte de hoy ya está publicado.")
+        return False, None, "El parte de hoy ya está publicado."
+    return True, d["clave"], ""
+
+
+def comprobar():
+    listo, clave, motivo = revisar()
+    if not listo:
+        print(motivo)
         return salida_github(listo="false")
-    salida_github(listo="true", clave=d["clave"])
+    salida_github(listo="true", clave=clave)
+
+
+def esperar():
+    """Repite la comprobación cada minuto hasta que sale el parte de hoy o llega la hora límite."""
+    cfg = config()
+    limite = cfg.get("esperar_hasta", "10:30")
+    cada = int(cfg.get("esperar_cada_segundos", 60))
+    print(f"Esperando al parte de hoy (como mucho hasta las {limite}, hora de España).")
+    while True:
+        try:
+            listo, clave, motivo = revisar()
+        except Exception as e:  # la web de Sierra Nevada puede fallar un momento
+            listo, clave, motivo = False, None, f"No se pudo leer el parte ({e})."
+        if listo:
+            print(f"{ahora():%H:%M:%S} Parte de hoy listo.")
+            return salida_github(listo="true", clave=clave)
+        print(f"{ahora():%H:%M:%S} {motivo}", flush=True)
+        if "ya está publicado" in motivo or ahora().strftime("%H:%M") >= limite:
+            return salida_github(listo="false")
+        time.sleep(cada)
 
 
 def nota_del_coach(d):
@@ -204,6 +230,8 @@ if __name__ == "__main__":
     accion = sys.argv[1] if len(sys.argv) > 1 else "probar"
     if accion == "comprobar":
         comprobar()
+    elif accion == "esperar":
+        esperar()
     elif accion == "generar":
         generar()
     elif accion == "probar":
