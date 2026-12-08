@@ -66,7 +66,7 @@ jobs:
       - name: Apuntar como publicado
         if: steps.comprobar.outputs.listo == 'true'
         run: |
-          git add publicados.txt nota.txt
+          git add publicados.txt nota.txt historial.json
           git commit -m "Publicado ${{ steps.generar.outputs.clave }}"
           git pull --rebase --autostash
           git push
