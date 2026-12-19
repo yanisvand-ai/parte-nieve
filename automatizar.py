@@ -53,7 +53,7 @@ TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
 MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
-T_FOTO_CIERRE = 4.38       # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
+T_FOTO_CIERRE = 6.2        # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
 
 
 class ErrorInstagram(Exception):
