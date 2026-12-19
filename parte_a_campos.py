@@ -10,6 +10,13 @@ Uso: lo importa automatizar.py (GitHub Actions). También vale en Make ("Code > 
 
 modo="hoy"        -> parte del día (para publicar por la mañana)
 modo="prevision"  -> previsión para mañana (por si algún día se publica la víspera)
+modo="bloque_hoy" -> siempre el bloque "Hoy" (para vigilar si la estación cierra durante el día)
+
+Además de los datos de la plantilla devuelve los avisos que la estación escribe a mano
+(general.textoprevisionapertura, en la web "Avisos:"), enteros y sin partir:
+    avisoHoy / fechaHoy             -> bloque "Hoy"
+    avisoPrevision / fechaPrevision -> bloque "Previsión"
+    bloque                          -> de qué bloque salen los datos ("Hoy" o "Previsión")
 """
 
 import json
@@ -90,6 +97,8 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
                 and hora_prev.isdigit() and int(hora_prev) < 14):
             elegido = prev
     pn = elegido["Parte"]["partenieve"]
+    g_hoy_aviso = hoy["Parte"]["partenieve"].get("general", {})
+    g_prev_aviso = prev["Parte"]["partenieve"].get("general", {})
 
     gen = pn.get("general", {})
     nieve = pn.get("nieve", {})
@@ -174,6 +183,12 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
         "actividadesBorreguiles": ", ".join(por_zona.get("Borreguiles", [])),
         "actividadesOtras": ", ".join(por_zona.get("Otras", [])),
         "observaciones": "\n".join(f"• {o}" for o in obs),
+        # Avisos de la estación, enteros (para la story de cierre y para historial.json)
+        "bloque": "Previsión" if elegido is prev and prev is not hoy else "Hoy",
+        "avisoHoy": " ".join(_t(g_hoy_aviso.get("textoprevisionapertura")).split()),
+        "fechaHoy": _t(g_hoy_aviso.get("fecha")),
+        "avisoPrevision": " ".join(_t(g_prev_aviso.get("textoprevisionapertura")).split()),
+        "fechaPrevision": _t(g_prev_aviso.get("fecha")),
     }
 
 

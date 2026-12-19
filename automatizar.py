@@ -3,11 +3,21 @@ Parte de nieve automático: Sierra Nevada -> plantilla de la escuela -> Instagra
 
 Pasos (los lanza el workflow de GitHub Actions, también se pueden probar a mano):
 
-    python automatizar.py comprobar   # ¿hay parte de hoy sin publicar? (rápido, sin navegador)
-    python automatizar.py esperar     # repite la comprobación cada minuto hasta que sale el parte
-    python automatizar.py generar     # rellena la plantilla y guarda salida/AAAA-MM-DD.jpg
+    python automatizar.py comprobar      # ¿hay parte de hoy sin publicar? (rápido, sin navegador)
+    python automatizar.py esperar        # repite la comprobación cada minuto hasta que sale el parte
+    python automatizar.py generar        # rellena la plantilla: salida/AAAA-MM-DD.jpg (+ vídeo si "video": true)
     python automatizar.py publicar URL_PUBLICA_DE_LA_IMAGEN
-    python automatizar.py probar      # genera la imagen aunque ya esté publicada (no publica)
+    python automatizar.py vigilar-cierre # tras publicar, mira si la estación cierra (si hay "vigilar_cierre_hasta")
+    python automatizar.py probar         # genera la imagen aunque ya esté publicada (no publica)
+    python automatizar.py video-prueba   # graba los vídeos con el parte real en salida/prueba/ (no publica)
+
+Qué se publica cada día (una sola story por tipo y día, apuntada en publicados.txt):
+    - Estación abierta: el parte ("DD/MM/AAAA hoy"). Vídeo animado si config "video" es true;
+      si no, o si algo del vídeo falla, la imagen de siempre.
+    - Estación cerrada en el parte de hoy, en plena temporada y con "publicar_cierre": true:
+      la story de CIERRE en lugar del parte ("DD/MM/AAAA cierre"). Vídeo, o su fotograma final como imagen.
+    - Con "vigilar_cierre_hasta": "HH:MM", si después de publicar el parte el bloque "Hoy" pasa a
+      cerrado antes de esa hora, se publica también la story de cierre (una vez).
 
 Variables de entorno para publicar (secretos de GitHub):
     IG_USER_ID       ID de la cuenta de Instagram Business
@@ -17,10 +27,12 @@ Variables de entorno para publicar (secretos de GitHub):
 import html
 import json
 import os
+import re
 import runpy
+import subprocess
 import sys
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -32,11 +44,20 @@ RAIZ = Path(__file__).resolve().parent
 URL_PARTE = "https://umb.sierranevada.es/umbraco/api/parte/previsiones?culture=es"
 PUBLICADOS = RAIZ / "publicados.txt"
 NOTA = RAIZ / "nota.txt"
-HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado, para calcular la nieve nueva
+HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado (nieve nueva) y avisos de la estación
+VIDEO = RAIZ / "plantilla" / "video"  # plantillas animadas y grabar_video.py
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MADRID = ZoneInfo("Europe/Madrid")
 GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
+DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
+CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
+MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
+T_FOTO_CIERRE = 4.38       # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
+
+
+class ErrorInstagram(Exception):
+    pass
 
 
 def config():
@@ -47,14 +68,56 @@ def ahora():
     return datetime.now(MADRID)
 
 
-def leer_parte():
+def leer_json():
     req = Request(URL_PARTE, headers={"User-Agent": "Mozilla/5.0 (parte-escuela)"})
     with urlopen(req, timeout=30) as r:
-        return campos(r.read().decode("utf-8"), "hoy")
+        return r.read().decode("utf-8")
+
+
+def leer_parte():
+    return campos(leer_json(), "hoy")
 
 
 def ya_publicado(clave):
     return PUBLICADOS.exists() and clave in PUBLICADOS.read_text(encoding="utf-8").splitlines()
+
+
+def clave_cierre(d):
+    return f"{d['fechaParte']} cierre"
+
+
+def aviso_del_dia(d):
+    """Aviso de la estación del bloque del que salen los datos de hoy.
+    Por la mañana el parte del día está en "Previsión" y "Hoy" todavía es el de ayer: con avisoHoy
+    la caja contaría la causa de ayer. Cuando los datos salen de "Hoy" (por la tarde, o al vigilar), es avisoHoy."""
+    return d.get("avisoHoy", "") if d.get("bloque", "Hoy") == "Hoy" else d.get("avisoPrevision", "")
+
+
+def en_temporada(d):
+    """Hay temporada si se ha publicado algún parte en los últimos DIAS_TEMPORADA días (así no sale el cierre
+    antes de la apertura ni semanas después del último día) y el aviso no habla de la temporada (fin, próxima...)."""
+    if "temporada" in aviso_del_dia(d).lower():
+        return False
+    hoy = fecha_parte(d)
+    lineas = PUBLICADOS.read_text(encoding="utf-8").splitlines() if PUBLICADOS.exists() else []
+    for linea in lineas:
+        try:
+            fecha, tipo = linea.split()
+            dia = datetime.strptime(fecha, "%d/%m/%Y").date()
+        except ValueError:
+            continue
+        if tipo == "hoy" and 0 < (hoy - dia).days <= DIAS_TEMPORADA:
+            return True
+    return False
+
+
+def decidir(d, cfg):
+    """Qué toca publicar con el parte d. Devuelve ("parte" o "cierre", clave) o (None, motivo)."""
+    if d["hayPistas"] or cfg.get("publicar_si_cerrada"):
+        return "parte", d["clave"]
+    if cfg.get("publicar_cierre", True) and en_temporada(d):
+        return "cierre", clave_cierre(d)
+    return None, "Estación sin pistas abiertas: hoy no se publica."
 
 
 def salida_github(**valores):
@@ -67,6 +130,9 @@ def salida_github(**valores):
                 f.write(f"{k}={v}\n")
 
 
+_cierre_visto = {}  # clave del cierre -> cuándo se vio la estación cerrada por primera vez
+
+
 def revisar():
     """Mira si hay parte de hoy sin publicar. Devuelve (listo, clave, motivo)."""
     cfg = config()
@@ -77,11 +143,23 @@ def revisar():
     print(f"Parte de Sierra Nevada: {d['fechaParte']} {d['horaParte']} ({d['estadoEstacion']})")
     if d["fechaParte"] != hoy.strftime("%d/%m/%Y"):
         return False, None, "Todavía no está el parte de hoy."
-    if not d["hayPistas"] and not cfg.get("publicar_si_cerrada"):
-        return False, None, "Estación sin pistas abiertas: hoy no se publica."
     if ya_publicado(d["clave"]):
         return False, None, "El parte de hoy ya está publicado."
-    return True, d["clave"], ""
+    if ya_publicado(clave_cierre(d)):
+        return False, None, "El cierre de hoy ya está publicado."
+    tipo, clave = decidir(d, cfg)
+    if tipo is None:
+        return False, None, clave
+    if tipo == "cierre":
+        # El parte se sube por partes: un 0 de un momento no puede acabar en una story de cierre
+        visto = _cierre_visto.setdefault(clave, ahora())
+        confirmar = visto + timedelta(minutes=CONFIRMAR_CIERRE_MIN)
+        if ahora() < confirmar:
+            return False, None, f"Estación cerrada: se vuelve a mirar a las {confirmar:%H:%M} antes de publicar el cierre."
+        print(f"Estación cerrada desde las {visto:%H:%M}: toca la story de cierre.")
+    else:
+        _cierre_visto.clear()
+    return True, clave, ""
 
 
 def comprobar():
@@ -121,8 +199,13 @@ def espesor_cm(texto):
         return None
 
 
-def leer_historial():
+def leer_todo_historial():
     return json.loads(HISTORIAL.read_text(encoding="utf-8")) if HISTORIAL.exists() else {}
+
+
+def leer_historial():
+    """Espesor de cada día publicado: {"AAAA-MM-DD": [min, max]} (sin la sección "avisos")."""
+    return {k: v for k, v in leer_todo_historial().items() if k[:1].isdigit()}
 
 
 def fecha_parte(d):
@@ -156,11 +239,18 @@ def nieve_nueva(d):
 
 
 def guardar_historial(d):
+    historial = leer_todo_historial()
     espesor = espesor_cm(d.get("espesor"))
     if espesor:
-        historial = leer_historial()
         historial[fecha_parte(d).isoformat()] = list(espesor)
-        HISTORIAL.write_text(json.dumps(historial, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Aviso del bloque "Hoy" con la fecha de ese bloque. Por la mañana todavía es el de ayer, así que
+    # queda guardado el último aviso de cada día (sirve para afinar las palabras de motivo_cierre.py).
+    try:
+        dia_aviso = datetime.strptime(d.get("fechaHoy", ""), "%d/%m/%Y").date().isoformat()
+        historial.setdefault("avisos", {})[dia_aviso] = d.get("avisoHoy", "")
+    except ValueError:
+        pass
+    HISTORIAL.write_text(json.dumps(historial, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def nota_del_coach(d):
@@ -188,24 +278,45 @@ def rellenar(plantilla, d):
     return plantilla
 
 
-def generar(forzar=False):
+def datos_plantilla(d):
+    """Campos para la plantilla animada (sin escapar: la plantilla los pone ella)."""
+    datos = dict(d)
+    datos["diaDosCifras"] = d["dia"].zfill(2)
+    datos["temporada"] = temporada(ahora())
+    return datos
+
+
+def nieva(d):
+    """Misma regla que el icono del cielo de la plantilla animada."""
+    return bool(re.search(r"niev|nev", d.get("estadoCielo", ""), re.I))
+
+
+def modulos_video():
+    if str(VIDEO) not in sys.path:
+        sys.path.insert(0, str(VIDEO))
+    import grabar_video
+    import motivo_cierre
+    return grabar_video, motivo_cierre
+
+
+def datos_cierre(d):
+    """Datos de la story de cierre. El motivo lo elige motivo_cierre.py: nota.txt, el aviso oficial si
+    explica la causa o un texto neutro (nunca se inventa la causa)."""
+    _, motivo_cierre = modulos_video()
+    nota = NOTA.read_text(encoding="utf-8").strip() if NOTA.exists() else ""
+    motivo = motivo_cierre.elegir_motivo(aviso_del_dia(d), nota)
+    return {"dia": d["dia"], "mes": d["mes"], "diaSemana": d["diaSemana"], "motivo": motivo}
+
+
+def foto_parte(d, destino, formato):
     from playwright.sync_api import sync_playwright
 
-    cfg = config()
-    d = leer_parte()
-    if not forzar and ya_publicado(d["clave"]):
-        sys.exit("Ese parte ya está publicado.")
-    d["nieveNueva"] = nieve_nueva(d)
-    formato = cfg.get("formato", "story")
     ancho, alto = TAMANOS[formato]
     # Genera assets/fondo.png a partir de la plantilla de plantilla/original (sin los huecos de los datos)
     runpy.run_path(str(RAIZ / "plantilla" / "limpiar_fondo.py"), run_name="__main__")
     pagina = rellenar((RAIZ / "plantilla" / f"{formato}.html").read_text(encoding="utf-8"), d)
     html_tmp = RAIZ / "plantilla" / "_render.html"  # junto a assets/ para que carguen logo y fondo
     html_tmp.write_text(pagina, encoding="utf-8")
-
-    (RAIZ / "salida").mkdir(exist_ok=True)
-    destino = RAIZ / "salida" / ("prueba.jpg" if forzar else f"{ahora():%Y-%m-%d}.jpg")
     with sync_playwright() as p:
         nav = p.chromium.launch()
         pag = nav.new_page(viewport={"width": ancho, "height": alto})
@@ -214,9 +325,70 @@ def generar(forzar=False):
         pag.screenshot(path=str(destino), type="jpeg", quality=92)
         nav.close()
     html_tmp.unlink()
-    (RAIZ / "salida" / "ultimo.json").write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def foto_cierre(datos, destino):
+    """Fotograma final de la story de cierre, como imagen (respaldo del vídeo o si "video" es false)."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        nav = p.chromium.launch()
+        pag = nav.new_page(viewport={"width": 1080, "height": 1920})
+        pag.add_init_script(f"window.DATOS = {json.dumps(datos, ensure_ascii=False)};")
+        pag.goto((VIDEO / "cierre_video.html").as_uri())
+        pag.evaluate("window.listo")
+        pag.evaluate(f"window.render({T_FOTO_CIERRE})")
+        pag.screenshot(path=str(destino), type="jpeg", quality=92)
+        nav.close()
+
+
+def preparar(d, tipo, cfg, destino):
+    """Genera la imagen (siempre, sirve de respaldo y de registro) y el vídeo si "video" es true.
+    Guarda salida/ultimo.json con lo que hay que publicar y lo devuelve."""
+    d = dict(d, tipo=tipo, video="")
+    formato = cfg.get("formato", "story")
+    destino.parent.mkdir(exist_ok=True)
+    if tipo == "cierre":
+        d["clave"] = clave_cierre(d)
+        dc = datos_cierre(d)
+        d["motivo"] = dc["motivo"]
+        print(f"Aviso de la estación: {aviso_del_dia(d)!r}\nMotivo del cierre: {dc['motivo']!r}")
+        foto_cierre(dc, destino)
+    else:
+        d["nieveNueva"] = nieve_nueva(d)
+        foto_parte(d, destino, formato)
     print(f"Imagen generada: {destino.relative_to(RAIZ)}")
-    salida_github(imagen=str(destino.relative_to(RAIZ)), clave=d["clave"])
+    if cfg.get("video") and formato == "story":
+        mp4 = RAIZ / "salida" / f"{tipo}.mp4"  # no se sube al repositorio (.gitignore)
+        try:
+            grabar_video, _ = modulos_video()
+            t0 = time.time()
+            if tipo == "cierre":
+                grabar_video.grabar_cierre(dc, mp4)
+            else:
+                grabar_video.grabar_video(datos_plantilla(d), nieva(d), mp4)
+            d["video"] = str(mp4.relative_to(RAIZ))
+            print(f"Vídeo generado: {d['video']} ({time.time() - t0:.0f} s, {mp4.stat().st_size / 1e6:.1f} MB)")
+        except Exception as e:  # sin vídeo se publica la imagen
+            print(f"No se pudo grabar el vídeo ({e!r}): se publicará la imagen.")
+    (RAIZ / "salida" / "ultimo.json").write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    return d
+
+
+def generar(forzar=False):
+    cfg = config()
+    d = leer_parte()
+    if forzar:
+        tipo = "parte"
+    else:
+        tipo, motivo = decidir(d, cfg)
+        if tipo is None:
+            sys.exit(motivo)
+        if ya_publicado(d["clave"]) or ya_publicado(clave_cierre(d)):
+            sys.exit("La story de hoy ya está publicada.")
+    nombre = "prueba" if forzar else f"{ahora():%Y-%m-%d}" + ("-cierre" if tipo == "cierre" else "")
+    d = preparar(d, tipo, cfg, RAIZ / "salida" / f"{nombre}.jpg")
+    salida_github(imagen=f"salida/{nombre}.jpg", clave=d["clave"])
 
 
 def graph(metodo, ruta, **params):
@@ -232,7 +404,7 @@ def graph(metodo, ruta, **params):
             return json.loads(r.read())
     except Exception as e:
         cuerpo = getattr(e, "read", lambda: b"")().decode(errors="ignore")
-        sys.exit(f"Error de la API de Instagram en {ruta}: {e} {cuerpo}")
+        raise ErrorInstagram(f"Error de la API de Instagram en {ruta}: {e} {cuerpo}")
 
 
 def esperar_url(url, intentos=20):
@@ -248,12 +420,20 @@ def esperar_url(url, intentos=20):
     sys.exit(f"La imagen no es accesible en {url}")
 
 
-def publicar(url_imagen):
-    cfg = config()
-    ig = os.environ["IG_USER_ID"]
-    d = json.loads((RAIZ / "salida" / "ultimo.json").read_text(encoding="utf-8"))
-    esperar_url(url_imagen)
+def esperar_contenedor(contenedor, que, intentos, cada=5):
+    """Instagram procesa la imagen o el vídeo antes de dejar publicarlo."""
+    for _ in range(intentos):
+        estado = graph("GET", contenedor, fields="status_code").get("status_code")
+        if estado == "FINISHED":
+            return
+        if estado in ("ERROR", "EXPIRED"):
+            raise ErrorInstagram(f"Instagram no pudo procesar {que} ({estado}).")
+        time.sleep(cada)
+    raise ErrorInstagram(f"Instagram no terminó de procesar {que} a tiempo.")
 
+
+def publicar_imagen(ig, url_imagen, cfg, d):
+    esperar_url(url_imagen)
     params = {"image_url": url_imagen}
     if cfg.get("formato", "story") == "story":
         params["media_type"] = "STORIES"
@@ -264,21 +444,199 @@ def publicar(url_imagen):
             f"Fuente: Sierra Nevada\n#SierraNevada #esquí #Granada"
         )
     contenedor = graph("POST", f"{ig}/media", **params)["id"]
+    esperar_contenedor(contenedor, "la imagen", 30)
+    return graph("POST", f"{ig}/media_publish", creation_id=contenedor).get("id")
 
-    for _ in range(30):  # Instagram procesa la imagen antes de dejar publicarla
+
+def subir_video(ig, ruta):
+    """Sube el MP4 a Meta con resumable upload (no hace falta alojarlo en ninguna web).
+    Devuelve el id del contenedor de la story."""
+    r = graph("POST", f"{ig}/media", media_type="STORIES", upload_type="resumable")
+    contenedor, uri = r["id"], r.get("uri", "")
+    if not uri.startswith("http"):
+        uri = f"https://rupload.facebook.com/ig-api-upload/{GRAPH.rsplit('/', 1)[1]}/{contenedor}"
+    datos = Path(ruta).read_bytes()
+    req = Request(uri, data=datos, method="POST", headers={
+        "Authorization": f"OAuth {os.environ['IG_ACCESS_TOKEN']}",
+        "offset": "0",
+        "file_size": str(len(datos)),
+    })
+    try:
+        with urlopen(req, timeout=300) as resp:
+            respuesta = resp.read().decode(errors="ignore")
+    except Exception as e:
+        cuerpo = getattr(e, "read", lambda: b"")().decode(errors="ignore")
+        raise ErrorInstagram(f"Error al subir el vídeo: {e} {cuerpo}")
+    print(f"Vídeo subido ({len(datos) / 1e6:.1f} MB): {respuesta}")
+    return contenedor
+
+
+def publicar_video(ig, ruta):
+    """Publica el vídeo. Devuelve el id publicado, o None si no se publicó (y se puede publicar la imagen).
+    Si no se puede saber si se publicó, lo da por publicado y para: nunca dos stories."""
+    contenedor, publicando = None, False
+    try:
+        contenedor = subir_video(ig, ruta)
+        esperar_contenedor(contenedor, "el vídeo", 72)  # hasta 6 min
+        publicando = True
+        return graph("POST", f"{ig}/media_publish", creation_id=contenedor).get("id") or contenedor
+    except Exception as e:
+        print(f"El vídeo no se ha podido publicar: {e}")
+        if not publicando:
+            return None
+    # media_publish ha fallado: hay que saber si la story ha salido igualmente
+    try:
         estado = graph("GET", contenedor, fields="status_code").get("status_code")
-        if estado == "FINISHED":
-            break
-        if estado == "ERROR":
-            sys.exit("Instagram no pudo procesar la imagen.")
-        time.sleep(5)
+    except Exception as e:
+        estado = f"desconocido ({e})"
+    print(f"Estado del vídeo tras el fallo: {estado}")
+    if estado == "PUBLISHED":
+        return contenedor
+    if estado in ("FINISHED", "ERROR", "EXPIRED"):
+        return None
+    raise ErrorInstagram("No se sabe si el vídeo se ha publicado: no se publica la imagen para no repetir. Revisa Instagram.")
 
-    publicado = graph("POST", f"{ig}/media_publish", creation_id=contenedor)
+
+def apuntar(d):
     with open(PUBLICADOS, "a", encoding="utf-8") as f:
         f.write(d["clave"] + "\n")
     guardar_historial(d)
     NOTA.write_text("", encoding="utf-8")  # la nota del coach es para un solo día
-    print(f"Publicado en Instagram: {publicado.get('id')}")
+
+
+def publicar(url_imagen):
+    cfg = config()
+    ig = os.environ["IG_USER_ID"]
+    d = json.loads((RAIZ / "salida" / "ultimo.json").read_text(encoding="utf-8"))
+    if ya_publicado(d["clave"]):
+        sys.exit(f"{d['clave']} ya está publicado.")
+    publicado = None
+    video = RAIZ / d["video"] if d.get("video") else None
+    try:
+        if video and video.exists():
+            publicado = publicar_video(ig, video)
+            if publicado:
+                print(f"Vídeo publicado en Instagram: {publicado}")
+            else:
+                print("Se publica la imagen en su lugar.")
+        if not publicado:
+            publicado = publicar_imagen(ig, url_imagen, cfg, d)
+            print(f"Imagen publicada en Instagram: {publicado}")
+    except ErrorInstagram as e:
+        if "No se sabe si" in str(e):
+            apuntar(d)  # se apunta para que ningún arranque posterior la repita
+        sys.exit(str(e))
+    apuntar(d)
+
+
+def git_subir(rutas, mensaje):
+    """Sube ficheros al repositorio y devuelve el commit. Solo lo usa vigilar-cierre:
+    por la mañana lo hacen los pasos del workflow."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=RAIZ, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("add", *[str(r) for r in rutas])
+    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=RAIZ).returncode:
+        git("-c", "user.name=parte-bot", "-c", "user.email=parte-bot@users.noreply.github.com", "commit", "-m", mensaje)
+    git("pull", "--rebase", "--autostash")
+    git("push")
+    return git("rev-parse", "HEAD")
+
+
+def limite_vigilar(cfg):
+    """Hasta cuándo se vigila: la hora de config, o antes si este trabajo de GitHub se va a quedar sin tiempo
+    (el siguiente arranque del día sigue vigilando)."""
+    hora = datetime.strptime(cfg["vigilar_cierre_hasta"], "%H:%M").time()
+    hasta = datetime.combine(ahora().date(), hora, MADRID)
+    inicio = os.environ.get("INICIO_TRABAJO")
+    if inicio:
+        minutos = int(os.environ.get("MINUTOS_TRABAJO", "330")) - MARGEN_TRABAJO_MIN
+        hasta = min(hasta, datetime.fromtimestamp(int(inicio), MADRID) + timedelta(minutes=minutos))
+    return hasta
+
+
+def publicar_cierre_ahora(h, cfg):
+    destino = RAIZ / "salida" / f"{ahora():%Y-%m-%d}-cierre.jpg"
+    d = preparar(h, "cierre", cfg, destino)
+    commit = git_subir([destino], f"Story {d['clave']}")
+    repo = os.environ.get("GITHUB_REPOSITORY", "yanisvand-ai/parte-nieve")
+    publicar(f"https://raw.githubusercontent.com/{repo}/{commit}/{destino.relative_to(RAIZ)}")
+    git_subir([PUBLICADOS, NOTA, HISTORIAL], f"Publicado {d['clave']}")
+
+
+def vigilar_cierre():
+    """Después de publicar el parte, mira el bloque "Hoy" hasta "vigilar_cierre_hasta" y, si la estación
+    pasa a cerrada (0 pistas y 0 remontes, visto dos veces con 10 min de diferencia), publica el cierre."""
+    cfg = config()
+    if not cfg.get("vigilar_cierre_hasta"):
+        return print("Vigilar el cierre está desactivado (config.json: vigilar_cierre_hasta).")
+    if not cfg.get("publicar_cierre", True):
+        return print("La story de cierre está desactivada (config.json: publicar_cierre).")
+    hoy = ahora().strftime("%d/%m/%Y")
+    if not ya_publicado(f"{hoy} hoy"):
+        return print("Hoy no se ha publicado el parte: no hay nada que vigilar.")
+    if ya_publicado(f"{hoy} cierre"):
+        return print("La story de cierre de hoy ya está publicada.")
+    hasta = limite_vigilar(cfg)
+    cada = max(60, int(cfg.get("esperar_cada_segundos", 60)))
+    print(f"Vigilando el bloque Hoy hasta las {hasta:%H:%M} por si la estación cierra.")
+    visto = None
+    while ahora() < hasta:
+        try:
+            h = campos(leer_json(), "bloque_hoy")
+        except Exception as e:
+            print(f"{ahora():%H:%M:%S} No se pudo leer el parte ({e}).", flush=True)
+            time.sleep(cada)
+            continue
+        cerrada = h["fechaParte"] == hoy and not h["hayPistas"] and h["remontes"] == "0"
+        print(f"{ahora():%H:%M:%S} Hoy {h['fechaParte']} {h['horaParte']}: {h['pistas']} pistas, "
+              f"{h['remontes']} remontes. Aviso: {h['avisoHoy']!r}", flush=True)
+        if cerrada:
+            visto = visto or ahora()
+            if ahora() - visto >= timedelta(minutes=CONFIRMAR_CIERRE_MIN):
+                print(f"La estación ha cerrado (visto desde las {visto:%H:%M}): se publica la story de cierre.")
+                return publicar_cierre_ahora(h, cfg)
+        else:
+            visto = None
+        time.sleep(cada)
+    print("Hora límite de vigilancia: la estación no ha cerrado.")
+
+
+def video_prueba():
+    """Graba con el parte real de hoy la story normal, la de nieve y la de cierre en salida/prueba/.
+    No publica nada ni toca el repositorio."""
+    grabar_video, motivo_cierre = modulos_video()
+    cfg = config()
+    d = leer_parte()
+    d["nieveNueva"] = nieve_nueva(d)
+    carpeta = RAIZ / "salida" / "prueba"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    dc = datos_cierre(d)
+    tipo, clave = decidir(d, cfg)
+    info = "\n".join([
+        f"Parte usado: {d['fechaParte']} {d['horaParte']} (bloque {d['bloque']}): {d['pistas']} pistas, "
+        f"{d['km']} km, {d['remontes']} remontes, cielo {d['estadoCielo']!r}",
+        f"Nieve automática hoy (regla niev|nev en el cielo): {'sí' if nieva(d) else 'no'} · nieveNueva: {d['nieveNueva']!r}",
+        f"avisoHoy ({d['fechaHoy']}): {d['avisoHoy']!r}",
+        f"avisoPrevision ({d['fechaPrevision']}): {d['avisoPrevision']!r}",
+        f"Aviso usado para el cierre: {aviso_del_dia(d)!r}",
+        f"nota.txt: {NOTA.read_text(encoding='utf-8').strip() if NOTA.exists() else ''!r}",
+        f"Motivo del cierre elegido: {dc['motivo']!r} ({grabar_video.duracion_cierre(dc['motivo']):.1f} s)",
+        f"Qué publicaría el robot con este parte: {tipo or 'nada'} ({clave})",
+    ])
+    print(info)
+    (carpeta / "info.txt").write_text(info + "\n", encoding="utf-8")
+    trabajos = [
+        ("parte-normal.mp4", lambda f: grabar_video.grabar_video(datos_plantilla(d), False, f)),
+        ("parte-nevando.mp4", lambda f: grabar_video.grabar_video(datos_plantilla(d), True, f)),
+        ("cierre.mp4", lambda f: grabar_video.grabar_cierre(dc, f)),
+    ]
+    for nombre, grabar in trabajos:
+        t0 = time.time()
+        grabar(carpeta / nombre)
+        print(f"{nombre}: {time.time() - t0:.0f} s, {(carpeta / nombre).stat().st_size / 1e6:.1f} MB", flush=True)
+    foto_cierre(dc, carpeta / "cierre-imagen.jpg")
+    print("Imagen de respaldo del cierre: cierre-imagen.jpg")
 
 
 if __name__ == "__main__":
@@ -293,5 +651,9 @@ if __name__ == "__main__":
         generar(forzar=True)
     elif accion == "publicar":
         publicar(sys.argv[2])
+    elif accion == "vigilar-cierre":
+        vigilar_cierre()
+    elif accion == "video-prueba":
+        video_prueba()
     else:
         sys.exit(__doc__)
