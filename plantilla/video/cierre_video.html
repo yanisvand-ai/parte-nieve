@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!--
+  Story animada "Cierre de la estación" · Ski Performance Academy (1080 x 1920, vídeo de 10 s).
+  render(t) dibuja el fotograma del segundo t. Datos en window.DATOS:
+  { dia: "19", mes: "DIC", diaSemana: "SÁBADO", motivo: "texto; lo que vaya entre **dobles asteriscos** sale en negrita" }.
+  La duración la decide quien graba (ver grabar_video.grabar_cierre): mínimo 15 s, más si el motivo es largo.
+-->
+<style>
+  @font-face { font-family: 'Archivo'; src: url('fonts/archivo.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+  @font-face { font-family: 'Playfair'; font-style: italic; font-weight: 500; src: url('fonts/playfair-italic.woff2') format('woff2'); }
+  @font-face { font-family: 'Inter'; src: url('fonts/inter.woff2') format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+  body { position: relative; color: #f2efea; font-family: 'Inter', sans-serif;
+         background: radial-gradient(ellipse 90% 60% at 50% 18%, #957c6f 0%, #8b7367 55%, #86716a 100%); }
+  .abs { position: absolute; white-space: nowrap; }
+  .ancha { font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 600; line-height: 1; }
+  .espaciado { font-weight: 600; text-transform: uppercase; }
+
+  #logo { left: 78px; top: 148px; }
+  #tempEt { right: 84px; top: 181px; font-size: 15px; letter-spacing: .3em; margin-right: -.3em; color: #ddd4cc; }
+  #temporada { right: 84px; top: 204px; font-size: 32px; }
+  #kicker { left: 0; width: 1080px; justify-content: center; top: 280px; display: flex; align-items: center; gap: 26px; font-size: 22px; letter-spacing: .32em; color: #f2dea2; }
+  #kicker i { display: block; height: 2px; width: 54px; background: #f2dea2; transform-origin: right; }
+  #kicker i + span + i { transform-origin: left; }
+  #kicker span { margin-right: -.32em; }
+  #cierre { left: 50%; transform: translateX(-50%); top: 290px; font-family: 'Playfair', serif; font-style: italic; font-weight: 500; font-size: 232px; line-height: 1; color: #efd98f; letter-spacing: -.005em; }
+  #titMask { left: 82px; top: 512px; height: 104px; overflow: hidden; }
+  #titulo { font-size: 90px; color: #f4f1ec; }
+
+  /* Fecha (dato de la plantilla) */
+  #fecha { left: 0; width: 1080px; justify-content: center; top: 640px; display: flex; align-items: center; gap: 16px; }
+  #fecha svg { width: 30px; height: 30px; fill: none; stroke: #f2dea2; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #fecha .hoy { font-size: 18px; font-weight: 700; letter-spacing: .3em; color: #f2dea2; }
+  #fecha .dia { font-size: 30px; }
+  #tarjeta { position: absolute; left: 86px; top: 712px; width: 910px; height: 518px; border-radius: 26px;
+             background: rgba(255, 255, 255, .07); border: 2px solid rgba(242, 239, 234, .28); }
+  #ilus { position: absolute; left: 86px; top: 712px; width: 910px; height: 518px; overflow: visible; }
+
+  /* Caja con el motivo del cierre (dato de la plantilla) */
+  #caja { position: absolute; left: 84px; top: 1272px; width: 912px; border-radius: 24px; padding: 28px 38px 26px;
+          background: rgba(58, 43, 36, .34); border: 2px solid rgba(242, 222, 162, .55); }
+  #caja .et { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 700; letter-spacing: .3em; color: #f2dea2; margin-bottom: 16px; }
+  #caja .et svg { width: 24px; height: 24px; fill: none; stroke: #f2dea2; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  #motivo { font-size: 36px; font-weight: 500; line-height: 1.3; letter-spacing: -.005em; }
+  #motivo b { font-weight: 700; color: #fff; }
+  #info { display: flex; align-items: baseline; gap: 22px; margin-top: 20px; padding-top: 18px; border-top: 1.5px solid rgba(242, 222, 162, .25); }
+  #info .et { font-size: 18px; letter-spacing: .32em; color: #ddd4cc; font-weight: 600; }
+  #info .url { font-size: 26px; font-weight: 600; letter-spacing: .01em; }
+
+  #pieLinea { position: absolute; left: 84px; top: 1594px; width: 912px; height: 1.5px; background: rgba(242, 239, 234, .3); transform-origin: left; }
+  #pie { left: 84px; top: 1608px; display: flex; align-items: center; gap: 10px; }
+  #pie span { font-size: 17px; font-weight: 700; letter-spacing: .3em; }
+  #web { right: 84px; top: 1622px; font-size: 21px; font-weight: 500; color: #ddd4cc; }
+</style>
+</head>
+<body>
+
+  <img id="logo" class="abs" src="assets/logo.png" alt="">
+  <div id="tempEt" class="abs espaciado">Temporada</div>
+  <div id="temporada" class="abs ancha">26/27</div>
+
+  <div id="kicker" class="abs espaciado"><i></i><span>Aviso</span><i></i></div>
+  <div id="cierre" class="abs">cierre</div>
+  <div id="titMask" class="abs"><div id="titulo" class="ancha">DE LA ESTACIÓN</div></div>
+
+  <div id="fecha" class="abs">
+    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    <span class="hoy">HOY</span><span class="dia ancha" id="fechaTxt"></span>
+  </div>
+
+  <div id="tarjeta"></div>
+  <svg id="ilus" viewBox="0 20 910 518">
+    <defs>
+      <clipPath id="recorte"><rect x="2" y="2" width="906" height="534" rx="24"/></clipPath>
+      <clipPath id="tabla"><rect x="538" y="458" width="328" height="56" rx="9"/></clipPath>
+      <path id="arco" d="M -78 0 A 78 78 0 0 0 78 0"/>
+    </defs>
+    <g clip-path="url(#recorte)">
+      <!-- nubes -->
+      <g id="nube1" fill="none" stroke="rgba(242,239,234,.55)" stroke-width="2.6" stroke-linejoin="round">
+        <path transform="translate(0 16)" d="M95 128 H250 a38 38 0 0 0 -6 -75 a62 62 0 0 0 -118 -14 a46 46 0 0 0 -31 89 z"/>
+      </g>
+      <g id="nube2" fill="none" stroke="rgba(242,239,234,.55)" stroke-width="2.6" stroke-linejoin="round">
+        <path transform="translate(0 24)" d="M425 92 H555 a32 32 0 0 0 -4 -63 a52 52 0 0 0 -98 -10 a38 38 0 0 0 -28 73 z"/>
+      </g>
+      <!-- viento -->
+      <path id="v1" class="viento" d="M120 170 H355 a36 36 0 1 0 -38 -36"/>
+      <path id="v2" class="viento" d="M80 220 H410"/>
+      <path id="v3" class="viento" d="M470 150 H630 a26 26 0 1 1 -22 34"/>
+      <!-- montañas -->
+      <path id="montes" d="M15 540 L230 260 L320 360 L478 150 L676 410 L765 320 L908 540" fill="rgba(255,255,255,.0)" stroke="#f2efea" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+      <path id="capa1" d="M478 150 L441 198 L463 190 L478 212 L496 194 L516 205 Z" fill="#ece6df"/>
+      <path id="capa2" d="M230 260 L201 298 L218 293 L230 306 L243 294 L256 294 Z" fill="#ece6df"/>
+      <!-- telesilla -->
+      <path id="cable" d="M178 540 L476 212" fill="none" stroke="rgba(242,239,234,.62)" stroke-width="2.2"/>
+      <g id="cab1" fill="none" stroke="rgba(242,239,234,.75)" stroke-width="2.4"><path d="M388 309 V330"/><rect x="373" y="330" width="30" height="20" rx="2"/></g>
+      <g id="cab2" fill="none" stroke="rgba(242,239,234,.75)" stroke-width="2.4"><path d="M300 405 V428"/><rect x="285" y="428" width="30" height="20" rx="2"/></g>
+      <!-- copos -->
+      <g id="copos" fill="none" stroke="rgba(242,239,234,.8)" stroke-width="2.4" stroke-linecap="round"></g>
+      <g id="motas" fill="rgba(242,239,234,.75)"></g>
+    </g>
+    <!-- barrera -->
+    <g id="barrera">
+      <path d="M556 446 V540 M846 446 V540" stroke="#f2efea" stroke-width="7" stroke-linecap="round"/>
+      <rect x="538" y="458" width="328" height="56" rx="9" fill="#f2dea2"/>
+      <g clip-path="url(#tabla)"><g id="rayas" fill="#6f584c"></g></g>
+    </g>
+  </svg>
+
+  <div id="caja">
+    <div class="et"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>MOTIVO DEL CIERRE</div>
+    <div id="motivo"></div>
+    <div id="info"><span class="et">MÁS INFO</span><span class="url">sierranevadagranada.com</span></div>
+  </div>
+
+  <div id="pieLinea"></div>
+  <div id="pie" class="abs"><span>ESQUÍA CON</span><img src="assets/proposito.png" alt="" style="height:50px"></div>
+  <div id="web" class="abs">skiperformanceacademy.com</div>
+
+<script>
+const D = Object.assign({ dia: '19', mes: 'DIC', diaSemana: 'SÁBADO',
+  motivo: 'Por la previsión de mal tiempo, **Sierra Nevada permanece cerrada hoy.**' }, window.DATOS || {});
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, t0, d) => clamp((t - t0) / d);
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const easeBack = p => { const c = 1.6; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+function easeBounce(p) {
+  const n = 7.5625, d = 2.75;
+  if (p < 1 / d) return n * p * p;
+  if (p < 2 / d) return n * (p -= 1.5 / d) * p + .75;
+  if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + .9375;
+  return n * (p -= 2.625 / d) * p + .984375;
+}
+function rng(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+const NS = 'http://www.w3.org/2000/svg';
+
+
+$('fechaTxt').textContent = `${D.diaSemana} ${D.dia} ${D.mes}`.toUpperCase();
+// motivo: texto libre; lo que vaya entre **dobles asteriscos** sale en negrita
+const esc = x => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+$('motivo').innerHTML = esc(D.motivo).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+// viento: estilo y longitud para dibujarlo
+document.querySelectorAll('.viento').forEach(p => {
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#e9d48f'); p.setAttribute('stroke-width', '3.2'); p.setAttribute('stroke-linecap', 'round');
+});
+const L = {}; ['v1', 'v2', 'v3', 'montes', 'cable'].forEach(id => { L[id] = $(id).getTotalLength(); $(id).style.strokeDasharray = L[id]; });
+
+// rayas de la barrera
+for (let k = -2; k < 9; k++) {
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', `M ${538 + k * 64} 514 l 34 0 l 34 -56 l -34 0 z`);
+  $('rayas').appendChild(p);
+}
+// copos en forma de asterisco (los del diseño) y motitas que caen
+const COPOS = [[180, 288, 13], [298, 260, 14], [607, 230, 13], [756, 290, 12]];
+const coposEl = COPOS.map(([x, y, s]) => {
+  const g = document.createElementNS(NS, 'path');
+  g.setAttribute('d', `M0 ${-s} V${s} M${-s * .87} ${-s / 2} L${s * .87} ${s / 2} M${-s * .87} ${s / 2} L${s * .87} ${-s / 2}`);
+  $('copos').appendChild(g); return g;
+});
+const r = rng(11), MOTAS = [];
+for (let k = 0; k < 34; k++) {
+  const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', (1.4 + r() * 2).toFixed(1));
+  $('motas').appendChild(c);
+  MOTAS.push({ c, x: r() * 950, y: r() * 600, v: 28 + r() * 40, a: 8 + r() * 14, w: .5 + r(), ph: r() * 6.28 });
+}
+
+function entrar(el, p, dy = 30, dx = 0) {
+  const e = easeOut(p); el.style.opacity = e; el.style.transform = `translate(${dx * (1 - e)}px, ${dy * (1 - e)}px)`;
+}
+function dibujar(id, p) { $(id).style.strokeDashoffset = L[id] * (1 - p); }
+// viento en ráfagas: se dibuja y se borra hacia delante, una y otra vez
+function rafaga(id, t, t0, periodo, desfase) {
+  if (t < t0) { $(id).style.strokeDashoffset = L[id]; return; }
+  const primera = t - t0 < .9;
+  if (primera) { dibujar(id, easeOut(prog(t, t0, .9))); return; }
+  const c = ((t - t0 - .9 + desfase) % periodo) / periodo;     // 0..1
+  const len = L[id];
+  if (c < .55) { $(id).style.strokeDasharray = `${len} ${len}`; $(id).style.strokeDashoffset = 0; return; }   // quieto
+  const q = (c - .55) / .45;                                     // se va y vuelve
+  const vis = q < .5 ? 1 - easeInOut(q * 2) : easeInOut((q - .5) * 2);
+  $(id).style.strokeDasharray = vis < .06 ? `0 ${len}` : `${len * vis} ${len}`;
+  $(id).style.strokeDashoffset = q < .5 ? -len * (1 - vis) : 0;
+}
+
+function render(t) {
+  // 1) Entra a la vez el texto (cabecera, título, fecha), la caja del motivo, el pie y el marco vacío de la ilustración.
+  // 2) Cuando ya se puede leer, se va dibujando la ilustración por dentro, con calma.
+  const T = .25;
+  entrar($('logo'), prog(t, T, .9), 0, -24);
+  entrar($('tempEt'), prog(t, T, .9), 0, 24);
+  entrar($('temporada'), prog(t, T, .9), 0, 24);
+  const pk = easeOut(prog(t, T, .9)); $('kicker').style.opacity = pk; $('kicker').querySelectorAll('i').forEach(i => i.style.transform = `scaleX(${pk})`);
+  const pe = easeInOut(prog(t, T + .1, 1.2)); $('cierre').style.clipPath = `inset(-20% ${100 - 100 * pe}% -20% -5%)`; $('cierre').style.opacity = clamp(pe * 3);
+  $('titulo').style.transform = `translateY(${110 * (1 - easeOut(prog(t, T + .2, 1.0)))}px)`;
+  entrar($('fecha'), prog(t, T + .35, .9), 14);
+
+  const pc = easeOut(prog(t, T + .2, .9));
+  $('caja').style.opacity = pc; $('caja').style.transform = `translateY(${30 * (1 - pc)}px)`;
+  entrar($('motivo'), prog(t, T + .4, .9), 14);
+  $('pieLinea').style.transform = `scaleX(${easeOut(prog(t, T + .3, 1.1))})`;
+  entrar($('pie'), prog(t, T + .4, .9), 12);
+  entrar($('web'), prog(t, T + .4, .9), 12);
+
+  // marco de la ilustración, todavía vacío
+  const pt = easeOut(prog(t, T + .3, .9));
+  $('tarjeta').style.opacity = pt; $('tarjeta').style.transform = `translateY(${40 * (1 - pt)}px) scale(${.97 + .03 * pt})`;
+  $('ilus').style.transform = `translateY(${40 * (1 - pt)}px) scale(${.97 + .03 * pt})`;
+
+  // ilustración: empieza cuando el resto ya está quieto
+  const I = .9;
+  dibujar('montes', easeInOut(prog(t, I, 1.6)));
+  $('montes').setAttribute('fill', `rgba(255,255,255,${.11 * easeOut(prog(t, I + 1.0, .9))})`);
+  ['capa1', 'capa2'].forEach((id, k) => { $(id).style.opacity = easeOut(prog(t, I + 1.3 + k * .15, .6)); });
+  dibujar('cable', easeOut(prog(t, I + .8, 1.0)));
+  [['cab1', 388, 309], ['cab2', 300, 405]].forEach(([id, cx, cy], k) => {
+    const t0 = I + 1.6 + k * .15, p = easeOut(prog(t, t0, .6)), sw = 5 * Math.sin(t * 1.7 + k * 1.3) * clamp(t - t0);
+    $(id).style.opacity = p; $(id).setAttribute('transform', `translate(0 ${-14 * (1 - p)}) rotate(${sw} ${cx} ${cy})`);
+  });
+  [['nube1', I + .4, 22, .23], ['nube2', I + .6, -18, .31]].forEach(([id, t0, amp, w]) => {
+    const p = easeOut(prog(t, t0, 1.1));
+    $(id).style.opacity = p; $(id).setAttribute('transform', `translate(${amp * Math.sin(t * w) - 30 * (1 - p)} 0)`);
+  });
+  rafaga('v1', t, I + 1.0, 3.2, 0); rafaga('v2', t, I + 1.2, 3.2, .9); rafaga('v3', t, I + 1.4, 3.2, 1.7);
+  coposEl.forEach((g, k) => {
+    const [x, y] = COPOS[k], p = easeBack(prog(t, I + 1.5 + k * .15, .6));
+    const dy = 6 * Math.sin(t * .9 + k * 2), rot = t * (18 + k * 6) * (k % 2 ? -1 : 1);
+    g.setAttribute('transform', `translate(${x} ${y + dy}) rotate(${rot}) scale(${p})`);
+  });
+  const am = easeOut(prog(t, I + 1.2, 1.2));
+  MOTAS.forEach(m => {
+    const y = ((m.y + m.v * t) % 600) - 30, x = m.x + m.a * Math.sin(t * m.w + m.ph) - 10 * t;
+    m.c.setAttribute('cx', (((x % 950) + 950) % 950 - 20).toFixed(1)); m.c.setAttribute('cy', y.toFixed(1)); m.c.style.opacity = am;
+  });
+
+  // la barrera cae al final
+  const pb = prog(t, I + 2.0, 1.0);
+  $('barrera').setAttribute('transform', `translate(0 ${-260 * (1 - easeBounce(pb))})`);
+  $('barrera').style.opacity = clamp(pb * 4);
+}
+
+window.listo = document.fonts.ready.then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {}))))
+  .then(() => {
+    const tit = $('titulo'); tit.style.fontSize = (90 * 916 / tit.scrollWidth) + 'px';
+    const m = $('motivo'); let fs = 36; while (m.scrollHeight > 3 * fs * 1.3 + 4 && fs > 24) m.style.fontSize = (fs -= 1) + 'px';
+    render(0); return true; });
+window.render = render;
+</script>
+</body>
+</html>

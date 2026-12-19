@@ -96,10 +96,17 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 ### Cosas que conviene saber
 
 - **Si algo falla** (por ejemplo, Sierra Nevada cambia su web), GitHub os manda un email y ese día no se publica nada raro.
-- **Si la estación no tiene pistas abiertas**, no se publica nada ese día. Se cambia en `config.json` (`publicar_si_cerrada`).
+- **Si la estación no tiene pistas abiertas** en el parte del día, en plena temporada, se publica la story de **cierre** en lugar del parte (se apaga con `"publicar_cierre": false`). El motivo de la caja sale de `nota.txt` si tiene texto; si no, del aviso oficial de la estación cuando explica la causa; si no, un texto neutro. Antes de la apertura y al acabar la temporada no se publica nada.
 - **Hora:** publica 1-2 minutos después de que Sierra Nevada suba el parte (normalmente hacia las 8:05-8:07). Si un día no sale el parte, deja de esperar a las 10:30 (`esperar_hasta` en `config.json`) y ese día no publica.
 - **⚠️ En noviembre, al empezar la temporada:** GitHub apaga el robot si pasa 60 días sin actividad, y en verano no la hay. Entrad en **Actions**, pulsad *Parte de nieve a Instagram* y luego **Enable workflow**.
 - Las stories publicadas así no llevan stickers, enlaces ni música.
+
+### Story animada (vídeo) y opciones de `config.json`
+
+- `"video": true` publica la story animada (`plantilla/video/`). Con `false`, o si algo del vídeo falla, se publica la imagen de siempre. Nunca se publica dos veces.
+- `"publicar_cierre": true` publica la story de cierre los días que la estación no abre.
+- `"vigilar_cierre_hasta": "13:00"` (por defecto `null`, apagado): después de publicar el parte, el robot sigue mirando el parte de Sierra Nevada hasta esa hora y, si la estación cierra, publica también la story de cierre (una vez).
+- **Para ver los vídeos sin publicar nada:** **Actions › Parte de nieve a Instagram › Run workflow**, elegid `video-prueba` y pulsad **Run workflow**. En unos 10 minutos, dentro de esa ejecución, en *Artifacts*, aparece `video-prueba` con la story normal, la de nieve y la de cierre hechas con el parte de hoy.
 
 ---
 

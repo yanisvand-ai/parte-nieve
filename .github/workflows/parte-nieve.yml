@@ -10,36 +10,48 @@ on:
     - cron: "47 4 * 1-5,11,12 *"
     - cron: "47 5 * 1-5,11,12 *"
     - cron: "37 8 * 1-5,11,12 *"
-  workflow_dispatch: {} # botón "Run workflow" para lanzarlo a mano
+  workflow_dispatch: # botón "Run workflow" para lanzarlo a mano
+    inputs:
+      accion:
+        description: "publicar = el robot de siempre · video-prueba = graba los vídeos con el parte de hoy para descargarlos, sin publicar nada"
+        type: choice
+        options: [publicar, video-prueba]
+        default: publicar
 
 permissions:
   contents: write
 
-concurrency:
-  group: parte-nieve
-  cancel-in-progress: false
-
 jobs:
   parte:
+    if: inputs.accion != 'video-prueba'
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    concurrency:
+      group: parte-nieve
+      cancel-in-progress: false
+    env:
+      MINUTOS_TRABAJO: 330 # el mismo número que timeout-minutes: vigilar-cierre para antes de llegar
     steps:
+      - name: Apuntar la hora de inicio
+        run: echo "INICIO_TRABAJO=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Instalar navegador
+      - name: Instalar navegador y ffmpeg
         run: |
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Esperar al parte de hoy
         id: comprobar
         run: python automatizar.py esperar
 
-      - name: Rellenar la plantilla
+      - name: Rellenar la plantilla (parte o cierre; vídeo si config "video" es true)
         id: generar
         if: steps.comprobar.outputs.listo == 'true'
         run: python automatizar.py generar
@@ -70,3 +82,39 @@ jobs:
           git commit -m "Publicado ${{ steps.generar.outputs.clave }}"
           git pull --rebase --autostash
           git push
+
+      # Solo hace algo si config.json tiene "vigilar_cierre_hasta" (por defecto null: termina al momento)
+      - name: Vigilar si la estación cierra
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python automatizar.py vigilar-cierre
+
+  # Botón de prueba: Actions > Parte de nieve a Instagram > Run workflow > accion: video-prueba.
+  # Graba la story normal, la de nieve y la de cierre con el parte real de hoy y las deja para
+  # descargar en la ejecución (apartado Artifacts). No publica nada ni toca el repositorio.
+  video-prueba:
+    if: inputs.accion == 'video-prueba'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar navegador y ffmpeg
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Grabar los vídeos con el parte de hoy
+        run: python automatizar.py video-prueba
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-prueba
+          path: salida/prueba/
+          retention-days: 14

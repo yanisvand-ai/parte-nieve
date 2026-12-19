@@ -3,5 +3,8 @@
   "esperar_hasta": "10:30",
   "esperar_cada_segundos": 60,
   "publicar_si_cerrada": false,
-  "formato": "story"
+  "formato": "story",
+  "video": true,
+  "publicar_cierre": true,
+  "vigilar_cierre_hasta": null
 }

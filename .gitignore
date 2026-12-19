@@ -1,0 +1,5 @@
+# Vídeos: se generan cada día y no se suben (pesarían cientos de MB en una temporada)
+salida/*.mp4
+salida/prueba/
+plantilla/_render.html
+__pycache__/
