@@ -205,7 +205,7 @@ def comprobar():
 def esperar():
     """Repite la comprobación cada minuto hasta que sale el parte de hoy o llega la hora límite."""
     cfg = config()
-    hora = datetime.strptime(cfg.get("esperar_hasta", "14:00"), "%H:%M").time()
+    hora = datetime.strptime(cfg.get("esperar_hasta", "12:00"), "%H:%M").time()
     hasta = datetime.combine(ahora().date(), hora, MADRID)
     fin = fin_trabajo()
     if fin and fin < hasta:
