@@ -13,9 +13,9 @@ on:
   workflow_dispatch: # botón "Run workflow" para lanzarlo a mano
     inputs:
       accion:
-        description: "publicar = el robot de siempre · video-prueba = graba los vídeos con el parte de hoy para descargarlos, sin publicar nada"
+        description: "publicar = el robot de siempre · comprobar = dice qué haría el robot ahora mismo, sin publicar · video-prueba = graba los vídeos con el parte de hoy para descargarlos, sin publicar nada"
         type: choice
-        options: [publicar, video-prueba]
+        options: [publicar, comprobar, video-prueba]
         default: publicar
 
 permissions:
@@ -23,14 +23,14 @@ permissions:
 
 jobs:
   parte:
-    if: inputs.accion != 'video-prueba'
+    if: inputs.accion != 'video-prueba' && inputs.accion != 'comprobar'
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 355
     concurrency:
       group: parte-nieve
       cancel-in-progress: false
     env:
-      MINUTOS_TRABAJO: 330 # el mismo número que timeout-minutes: vigilar-cierre para antes de llegar
+      MINUTOS_TRABAJO: 355 # el mismo número que timeout-minutes: vigilar-cierre para antes de llegar
     steps:
       - name: Apuntar la hora de inicio
         run: echo "INICIO_TRABAJO=$(date +%s)" >> "$GITHUB_ENV"
@@ -47,7 +47,7 @@ jobs:
           python -m playwright install --with-deps chromium
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
-      - name: Esperar al parte de hoy
+      - name: Esperar a que la estación abra oficialmente
         id: comprobar
         run: python automatizar.py esperar
 
@@ -89,6 +89,19 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
         run: python automatizar.py vigilar-cierre
+
+  # Botón "comprobar": dice qué haría ahora el robot con el parte real (abierta, retraso, cierre...). No publica.
+  comprobar:
+    if: inputs.accion == 'comprobar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Qué haría el robot ahora
+        run: python automatizar.py comprobar
 
   # Botón de prueba: Actions > Parte de nieve a Instagram > Run workflow > accion: video-prueba.
   # Graba la story normal, la de nieve y la de cierre con el parte real de hoy y las deja para
