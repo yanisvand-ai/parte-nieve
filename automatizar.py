@@ -12,10 +12,11 @@ Pasos (los lanza el workflow de GitHub Actions, también se pueden probar a mano
     python automatizar.py video-prueba   # graba los vídeos con el parte real en salida/prueba/ (no publica)
 
 Qué se publica cada día (una sola story por tipo y día, apuntada en publicados.txt):
-    - Estación abierta: el parte ("DD/MM/AAAA hoy"). Vídeo animado si config "video" es true;
-      si no, o si algo del vídeo falla, la imagen de siempre.
-    - Estación cerrada en el parte de hoy, en plena temporada y con "publicar_cierre": true:
-      la story de CIERRE en lugar del parte ("DD/MM/AAAA cierre"). Vídeo, o su fotograma final como imagen.
+    - Estación ABIERTA OFICIALMENTE: el parte ("DD/MM/AAAA hoy"), con los datos reales del bloque "Hoy".
+      La previsión de primera hora no basta: si la apertura se retrasa, se espera a que abra.
+      Vídeo animado si config "video" es true; si no, o si algo del vídeo falla, la imagen de siempre.
+    - Estación cerrada (la previsión del día o el bloque "Hoy" dicen 0 pistas, sin hablar de retraso),
+      en plena temporada y con "publicar_cierre": true: la story de CIERRE ("DD/MM/AAAA cierre").
     - Con "vigilar_cierre_hasta": "HH:MM", si después de publicar el parte el bloque "Hoy" pasa a
       cerrado antes de esa hora, se publica también la story de cierre (una vez).
 
@@ -52,6 +53,7 @@ GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
+CONFIRMAR_APERTURA_MIN = 2 # la apertura oficial tiene que seguir ahí 2 min (por si el parte se está subiendo)
 MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
 T_FOTO_CIERRE = 6.2        # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
 
@@ -111,13 +113,40 @@ def en_temporada(d):
     return False
 
 
-def decidir(d, cfg):
-    """Qué toca publicar con el parte d. Devuelve ("parte" o "cierre", clave) o (None, motivo)."""
-    if d["hayPistas"] or cfg.get("publicar_si_cerrada"):
-        return "parte", d["clave"]
+def estado_hoy(texto, cfg):
+    """Qué toca publicar ahora con el JSON de Sierra Nevada. Devuelve (tipo, d, mensaje), con tipo
+    "parte", "cierre" o None (seguir esperando o no publicar nada).
+
+    El parte solo sale cuando la estación ha ABIERTO OFICIALMENTE: el bloque "Hoy" ya es de hoy y tiene
+    pistas abiertas ("Hoy" no se actualiza hasta que abre). La previsión de las 8:05 no basta, porque la
+    apertura se puede retrasar o suspender (20/12/2026: retraso a las 10:30 por hielo en los remontes)."""
+    fecha = ahora().strftime("%d/%m/%Y")
+    real = campos(texto, "bloque_hoy")  # lo que pasa de verdad en la estación
+    prev = campos(texto, "hoy")         # por la mañana, mientras "Hoy" es el de ayer, la previsión del día
+    real_hoy = real["fechaParte"] == fecha
+    prev_hoy = prev["fechaParte"] == fecha and prev["bloque"] == "Previsión"
+    real["clave"] = prev["clave"] = f"{fecha} hoy"
+    if real_hoy and real["hayPistas"]:
+        return "parte", real, f"Estación abierta oficialmente ({real['horaParte']}): {real['pistas']} pistas."
+    if not real_hoy and not prev_hoy:
+        return None, None, "Todavía no está el parte de hoy."
+    if real_hoy:
+        # "Hoy" ya es de hoy pero sin pistas: cierre, salvo que el aviso hable de abrir más tarde
+        if re.search(r"retras|apertura|abrir", real["avisoHoy"], re.I):
+            return None, None, f"Estación aún sin abrir. Aviso: {real['avisoHoy']}"
+        cerrada, d = real["remontes"] == "0", real
+    else:
+        if re.search(r"retras", prev["avisoPrevision"], re.I):
+            return None, None, f"Apertura retrasada, se espera a que abra. Aviso: {prev['avisoPrevision']}"
+        cerrada, d = not prev["hayPistas"], prev
+    if not cerrada:
+        return None, None, (f"Previsión de hoy: {prev['pistas']} pistas. "
+                            "Se espera a que la estación abra oficialmente para publicar.")
+    if cfg.get("publicar_si_cerrada"):
+        return "parte", d, "Estación cerrada, pero publicar_si_cerrada está activado."
     if cfg.get("publicar_cierre", True) and en_temporada(d):
-        return "cierre", clave_cierre(d)
-    return None, "Estación sin pistas abiertas: hoy no se publica."
+        return "cierre", dict(d, clave=f"{fecha} cierre"), "Estación cerrada hoy."
+    return None, None, "Estación sin pistas abiertas: hoy no se publica."
 
 
 def salida_github(**valores):
@@ -130,36 +159,34 @@ def salida_github(**valores):
                 f.write(f"{k}={v}\n")
 
 
-_cierre_visto = {}  # clave del cierre -> cuándo se vio la estación cerrada por primera vez
+_visto = {}  # (tipo, clave) -> cuándo se vio por primera vez la apertura o el cierre
 
 
 def revisar():
-    """Mira si hay parte de hoy sin publicar. Devuelve (listo, clave, motivo)."""
+    """Mira si toca publicar algo. Devuelve (listo, clave, motivo)."""
     cfg = config()
     hoy = ahora()
     if hoy.strftime("%H:%M") < cfg.get("hora_minima", "00:00"):
         return False, None, "Aún es pronto para el parte."
-    d = leer_parte()
-    print(f"Parte de Sierra Nevada: {d['fechaParte']} {d['horaParte']} ({d['estadoEstacion']})")
-    if d["fechaParte"] != hoy.strftime("%d/%m/%Y"):
-        return False, None, "Todavía no está el parte de hoy."
-    if ya_publicado(d["clave"]):
+    fecha = hoy.strftime("%d/%m/%Y")
+    if ya_publicado(f"{fecha} hoy"):
         return False, None, "El parte de hoy ya está publicado."
-    if ya_publicado(clave_cierre(d)):
+    if ya_publicado(f"{fecha} cierre"):
         return False, None, "El cierre de hoy ya está publicado."
-    tipo, clave = decidir(d, cfg)
+    tipo, d, motivo = estado_hoy(leer_json(), cfg)
     if tipo is None:
-        return False, None, clave
-    if tipo == "cierre":
-        # El parte se sube por partes: un 0 de un momento no puede acabar en una story de cierre
-        visto = _cierre_visto.setdefault(clave, ahora())
-        confirmar = visto + timedelta(minutes=CONFIRMAR_CIERRE_MIN)
-        if ahora() < confirmar:
-            return False, None, f"Estación cerrada: se vuelve a mirar a las {confirmar:%H:%M} antes de publicar el cierre."
-        print(f"Estación cerrada desde las {visto:%H:%M}: toca la story de cierre.")
-    else:
-        _cierre_visto.clear()
-    return True, clave, ""
+        _visto.clear()
+        return False, None, motivo
+    # Se vuelve a mirar unos minutos después antes de publicar: el parte se sube por partes
+    clave = (tipo, d["clave"])
+    for k in [k for k in _visto if k != clave]:
+        del _visto[k]
+    visto = _visto.setdefault(clave, ahora())
+    confirmar = visto + timedelta(minutes=CONFIRMAR_CIERRE_MIN if tipo == "cierre" else CONFIRMAR_APERTURA_MIN)
+    if ahora() < confirmar:
+        return False, None, f"{motivo} Se confirma a las {confirmar:%H:%M:%S} antes de publicar."
+    print(f"{motivo} Confirmado desde las {visto:%H:%M}.")
+    return True, d["clave"], ""
 
 
 def comprobar():
@@ -173,9 +200,13 @@ def comprobar():
 def esperar():
     """Repite la comprobación cada minuto hasta que sale el parte de hoy o llega la hora límite."""
     cfg = config()
-    limite = cfg.get("esperar_hasta", "10:30")
+    hora = datetime.strptime(cfg.get("esperar_hasta", "14:00"), "%H:%M").time()
+    hasta = datetime.combine(ahora().date(), hora, MADRID)
+    fin = fin_trabajo()
+    if fin and fin < hasta:
+        hasta = fin  # GitHub corta el trabajo antes: el siguiente arranque del día sigue esperando
     cada = int(cfg.get("esperar_cada_segundos", 60))
-    print(f"Esperando al parte de hoy (como mucho hasta las {limite}, hora de España).")
+    print(f"Esperando a que la estación abra oficialmente (como mucho hasta las {hasta:%H:%M}, hora de España).")
     while True:
         try:
             listo, clave, motivo = revisar()
@@ -185,7 +216,10 @@ def esperar():
             print(f"{ahora():%H:%M:%S} Parte de hoy listo.")
             return salida_github(listo="true", clave=clave)
         print(f"{ahora():%H:%M:%S} {motivo}", flush=True)
-        if "ya está publicado" in motivo or ahora().strftime("%H:%M") >= limite:
+        if "ya está publicado" in motivo:
+            return salida_github(listo="false")
+        if ahora() >= hasta:
+            print(f"Hora límite ({hasta:%H:%M}): la estación no ha abierto oficialmente, no se publica nada.")
             return salida_github(listo="false")
         time.sleep(cada)
 
@@ -377,15 +411,16 @@ def preparar(d, tipo, cfg, destino):
 
 def generar(forzar=False):
     cfg = config()
-    d = leer_parte()
+    texto = leer_json()
     if forzar:
-        tipo = "parte"
+        tipo, d = "parte", campos(texto, "hoy")
     else:
-        tipo, motivo = decidir(d, cfg)
+        fecha = ahora().strftime("%d/%m/%Y")
+        if ya_publicado(f"{fecha} hoy") or ya_publicado(f"{fecha} cierre"):
+            sys.exit("La story de hoy ya está publicada.")
+        tipo, d, motivo = estado_hoy(texto, cfg)
         if tipo is None:
             sys.exit(motivo)
-        if ya_publicado(d["clave"]) or ya_publicado(clave_cierre(d)):
-            sys.exit("La story de hoy ya está publicada.")
     nombre = "prueba" if forzar else f"{ahora():%Y-%m-%d}" + ("-cierre" if tipo == "cierre" else "")
     d = preparar(d, tipo, cfg, RAIZ / "salida" / f"{nombre}.jpg")
     salida_github(imagen=f"salida/{nombre}.jpg", clave=d["clave"])
@@ -543,16 +578,22 @@ def git_subir(rutas, mensaje):
     return git("rev-parse", "HEAD")
 
 
+def fin_trabajo():
+    """Hasta cuándo puede esperar este trabajo de GitHub antes de que lo corten (None fuera de GitHub)."""
+    inicio = os.environ.get("INICIO_TRABAJO")
+    if not inicio:
+        return None
+    minutos = int(os.environ.get("MINUTOS_TRABAJO", "330")) - MARGEN_TRABAJO_MIN
+    return datetime.fromtimestamp(int(inicio), MADRID) + timedelta(minutes=minutos)
+
+
 def limite_vigilar(cfg):
     """Hasta cuándo se vigila: la hora de config, o antes si este trabajo de GitHub se va a quedar sin tiempo
     (el siguiente arranque del día sigue vigilando)."""
     hora = datetime.strptime(cfg["vigilar_cierre_hasta"], "%H:%M").time()
     hasta = datetime.combine(ahora().date(), hora, MADRID)
-    inicio = os.environ.get("INICIO_TRABAJO")
-    if inicio:
-        minutos = int(os.environ.get("MINUTOS_TRABAJO", "330")) - MARGEN_TRABAJO_MIN
-        hasta = min(hasta, datetime.fromtimestamp(int(inicio), MADRID) + timedelta(minutes=minutos))
-    return hasta
+    fin = fin_trabajo()
+    return min(hasta, fin) if fin else hasta
 
 
 def publicar_cierre_ahora(h, cfg):
@@ -612,7 +653,7 @@ def video_prueba():
     carpeta = RAIZ / "salida" / "prueba"
     carpeta.mkdir(parents=True, exist_ok=True)
     dc = datos_cierre(d)
-    tipo, clave = decidir(d, cfg)
+    tipo, _, ahora_txt = estado_hoy(leer_json(), cfg)
     info = "\n".join([
         f"Parte usado: {d['fechaParte']} {d['horaParte']} (bloque {d['bloque']}): {d['pistas']} pistas, "
         f"{d['km']} km, {d['remontes']} remontes, cielo {d['estadoCielo']!r}",
@@ -622,7 +663,7 @@ def video_prueba():
         f"Aviso usado para el cierre: {aviso_del_dia(d)!r}",
         f"nota.txt: {NOTA.read_text(encoding='utf-8').strip() if NOTA.exists() else ''!r}",
         f"Motivo del cierre elegido: {dc['motivo']!r} ({grabar_video.duracion_cierre(dc['motivo']):.1f} s)",
-        f"Qué publicaría el robot con este parte: {tipo or 'nada'} ({clave})",
+        f"Qué haría el robot ahora: {tipo or 'esperar / nada'} ({ahora_txt})",
     ])
     print(info)
     (carpeta / "info.txt").write_text(info + "\n", encoding="utf-8")

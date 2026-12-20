@@ -87,7 +87,7 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 ### Escribir la "Nota del coach" (opcional)
 
 - Si **no** escribís nada, la nota muestra las observaciones del parte de Sierra Nevada (por ejemplo, "Aforo limitado").
-- Si queréis poner una nota propia ese día, **antes de las 8:30**:
+- Si queréis poner una nota propia ese día, **antes de que abra la estación**:
   1. En GitHub (también desde el móvil, en el navegador), abrid el archivo `nota.txt`.
   2. Pulsad el lápiz ✏️, escribid la nota y pulsad **Commit changes**.
 - La nota se usa solo ese día; después de publicar se borra sola.
@@ -97,7 +97,7 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 
 - **Si algo falla** (por ejemplo, Sierra Nevada cambia su web), GitHub os manda un email y ese día no se publica nada raro.
 - **Si la estación no tiene pistas abiertas** en el parte del día, en plena temporada, se publica la story de **cierre** en lugar del parte (se apaga con `"publicar_cierre": false`). El motivo de la caja sale de `nota.txt` si tiene texto; si no, del aviso oficial de la estación cuando explica la causa; si no, un texto neutro. Antes de la apertura y al acabar la temporada no se publica nada.
-- **Hora:** publica 1-2 minutos después de que Sierra Nevada suba el parte (normalmente hacia las 8:05-8:07). Si un día no sale el parte, deja de esperar a las 10:30 (`esperar_hasta` en `config.json`) y ese día no publica.
+- **Hora:** publica cuando la estación **abre oficialmente**, no con la previsión de las 8:05: espera a que el parte "Hoy" de Sierra Nevada sea del día y tenga pistas abiertas, y usa esos datos reales. Si la apertura se retrasa, espera. Si a las 14:00 (`esperar_hasta` en `config.json`) no ha abierto, ese día no publica el parte.
 - **⚠️ En noviembre, al empezar la temporada:** GitHub apaga el robot si pasa 60 días sin actividad, y en verano no la hay. Entrad en **Actions**, pulsad *Parte de nieve a Instagram* y luego **Enable workflow**.
 - Las stories publicadas así no llevan stickers, enlaces ni música.
 
