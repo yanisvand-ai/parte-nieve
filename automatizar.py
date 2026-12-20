@@ -190,9 +190,14 @@ def revisar():
 
 
 def comprobar():
+    """Dice qué ve ahora en el parte de Sierra Nevada y qué haría el robot. No publica nada."""
+    try:
+        print(f"Sierra Nevada ahora: {estado_hoy(leer_json(), config())[2]}")
+    except Exception as e:
+        print(f"No se pudo leer el parte ({e}).")
     listo, clave, motivo = revisar()
     if not listo:
-        print(motivo)
+        print(f"Robot: {motivo}")
         return salida_github(listo="false")
     salida_github(listo="true", clave=clave)
 
