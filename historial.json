@@ -59,7 +59,12 @@
     20,
     40
   ],
+  "2026-12-21": [
+    20,
+    40
+  ],
   "avisos": {
-    "2026-12-19": "Remontes y pistas cerrados"
+    "2026-12-19": "Remontes y pistas cerrados",
+    "2026-12-21": "Remontes y pistas en proceso de apertura. Aforo limitado. Por motivos de seguridad no se permite el esquí de montaña en las pistas innivadas."
   }
 }
