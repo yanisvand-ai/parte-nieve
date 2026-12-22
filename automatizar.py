@@ -134,7 +134,8 @@ def estado_hoy(texto, cfg):
         # "Hoy" ya es de hoy pero sin pistas: cierre, salvo que el aviso hable de abrir más tarde
         if re.search(r"retras|apertura|abrir", real["avisoHoy"], re.I):
             return None, None, f"Estación aún sin abrir. Aviso: {real['avisoHoy']}"
-        cerrada, d = real["remontes"] == "0", real
+        # El estado oficial manda: el 22/12 marcaba "Cerrada" con un remonte suelto aún a True
+        cerrada, d = real["remontes"] == "0" or real["estadoEstacion"].lower() == "cerrada", real
     else:
         if re.search(r"retras", prev["avisoPrevision"], re.I):
             return None, None, f"Apertura retrasada, se espera a que abra. Aviso: {prev['avisoPrevision']}"
