@@ -35,7 +35,7 @@
   small { font-size: .42em; font-stretch: 100%; font-weight: 600; color: #ddd4cc; margin-left: 8px; letter-spacing: .05em; }
 
   /* Cabecera */
-  #cab { top: 196px; height: 476px; }
+  #cab { top: 294px; height: 476px; }
   #logo { left: 40px; top: 34px; width: 351px; }
   #tempEt { right: 44px; top: 42px; font-size: 14px; }
   #temporada { right: 44px; top: 66px; font-size: 30px; }
@@ -49,7 +49,7 @@
   #fecha { right: 44px; top: 438px; font-size: 16px; letter-spacing: .21em; margin-right: -.21em; }
 
   /* Datos */
-  #datos { top: 700px; height: 692px; }
+  #datos { top: 798px; height: 692px; }
   .linea { position: absolute; background: rgba(242, 239, 234, .20); }
   .celda { position: absolute; }
   .f1 { top: 0; height: 200px; }
@@ -68,14 +68,14 @@
              stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Nieve nueva (solo en la versión nevando): una etiqueta pequeña centrada */
-  #nueva { left: 50%; width: auto; top: 1412px; height: 54px; border-radius: 27px; display: none; align-items: center; gap: 12px; padding: 0 26px 0 20px; }
+  #nueva { left: 50%; width: auto; top: 1510px; height: 54px; border-radius: 27px; display: none; align-items: center; gap: 12px; padding: 0 26px 0 20px; }
   #nueva svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #f2dea2; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #nuevaTxt { color: #f2dea2; font-size: 17px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; white-space: nowrap; }
   body.nevando #nueva { display: flex; }
-  body.nevando #cta { top: 1490px; }
+  body.nevando #cta { top: 1588px; }
 
   /* Llamada a la acción */
-  #cta { position: absolute; left: 60px; top: 1424px; width: 960px; height: 104px; border-radius: 52px;
+  #cta { position: absolute; left: 60px; top: 1522px; width: 960px; height: 104px; border-radius: 52px;
          background: #f2dea2; color: #3f3029; display: flex; align-items: center; gap: 22px; padding: 0 40px; overflow: hidden;
          box-shadow: 0 18px 44px rgba(30, 20, 15, .35); }
   #cta svg { width: 44px; height: 44px; flex: none; fill: none; stroke: #3f3029; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -290,7 +290,7 @@ function capaCopos(g, copos, t, alpha, tipo) {
 
 // ----- nieve que se acumula sobre las tarjetas -----
 // Bordes superiores: [x0, x1, y, alto máximo, radio de esquina, semilla]
-const BORDES = { cab: [60, 1020, 196, 26, 30, 1.3] };   // solo se acumula encima de la cabecera
+const BORDES = { cab: [60, 1020, 294, 26, 30, 1.3] };   // solo se acumula encima de la cabecera
 // montículos y goterones fijos para cada tarjeta (posiciones al azar pero siempre las mismas)
 const FORMA = {};
 for (const [clave, b] of Object.entries(BORDES)) {
