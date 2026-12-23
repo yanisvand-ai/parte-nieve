@@ -345,17 +345,15 @@ def temporada(fecha):
     return f"{inicio % 100:02d}/{(inicio + 1) % 100:02d}"
 
 
-def texto_previstas(d):
-    """Línea pequeña bajo las pistas abiertas; vacía si ya está abierto todo lo previsto o no hay previsión de hoy."""
-    return f"de {d['pistasPrevistas']} previstas" if d.get("pistasPrevistas") else ""
-
-
 def rellenar(plantilla, d):
     valores = {k: html.escape(str(v)) for k, v in d.items()}
     valores["diaDosCifras"] = d["dia"].zfill(2)
     valores["temporada"] = temporada(ahora())
     valores["horaParte"] = html.escape(":".join(d["horaParte"].split(":")[:2]))  # 8:30:41 -> 8:30
-    valores["pistasPrevistas"] = html.escape(texto_previstas(d))
+    # "4/8 abiertas hoy": solo si quedan pistas previstas por abrir
+    prev = d.get("pistasPrevistas") or ""
+    valores["pistasPrevistasBarra"] = f"/{prev}" if prev else ""
+    valores["pistasPrevistasTexto"] = "abiertas hoy" if prev else ""
     valores["nota"] = html.escape(nota_del_coach(d))
     for k, v in valores.items():
         plantilla = plantilla.replace("{{" + k + "}}", v)
@@ -367,7 +365,7 @@ def datos_plantilla(d):
     datos = dict(d)
     datos["diaDosCifras"] = d["dia"].zfill(2)
     datos["temporada"] = temporada(ahora())
-    datos["pistasPrevistas"] = texto_previstas(d)
+    datos["pistasPrevistas"] = d.get("pistasPrevistas") or ""
     return datos
 
 
