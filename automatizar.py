@@ -53,6 +53,8 @@ GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
+COMPLETAR_APERTURA_MIN = 30 # si el parte está "en proceso de apertura" con menos pistas que las previstas, se espera
+                             # a que se complete, como mucho 30 min desde que se vio la apertura (23/12: 1 pista a las 9:02, 4 a las 9:08)
 CONFIRMAR_APERTURA_MIN = 2 # la apertura oficial tiene que seguir ahí 2 min (por si el parte se está subiendo)
 MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
 T_FOTO_CIERRE = 6.2        # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
@@ -113,7 +115,23 @@ def en_temporada(d):
     return False
 
 
-def estado_hoy(texto, cfg):
+_apertura_vista = {}  # fecha -> cuándo se vio por primera vez la estación abierta
+
+
+def pistas_previstas_hoy(texto, fecha):
+    """Pistas que la previsión del día da como abiertas (None si la previsión no es de hoy)."""
+    try:
+        for parte in json.loads(texto).get("Partes", []):
+            if parte.get("Name", "").startswith("Previsi"):
+                pn = parte["Parte"]["partenieve"]
+                if (pn.get("general", {}).get("fecha") or "").strip() == fecha:
+                    return int(re.sub(r"\D", "", str(pn["pistas"].get("@totalpistasabiertas", ""))) or 0)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def estado_hoy(texto, cfg, esperar_completo=True):
     """Qué toca publicar ahora con el JSON de Sierra Nevada. Devuelve (tipo, d, mensaje), con tipo
     "parte", "cierre" o None (seguir esperando o no publicar nada).
 
@@ -127,6 +145,15 @@ def estado_hoy(texto, cfg):
     prev_hoy = prev["fechaParte"] == fecha and prev["bloque"] == "Previsión"
     real["clave"] = prev["clave"] = f"{fecha} hoy"
     if real_hoy and real["hayPistas"]:
+        # Al abrir, Sierra Nevada sube el parte por partes: se espera a que lleguen las pistas previstas
+        vista = _apertura_vista.setdefault(fecha, ahora())
+        previstas = pistas_previstas_hoy(texto, fecha)
+        abiertas = int(real["pistas"] or 0)
+        incompleto = ("proceso de apertura" in real["avisoHoy"].lower() and previstas and abiertas < previstas)
+        tope = vista + timedelta(minutes=COMPLETAR_APERTURA_MIN)
+        if esperar_completo and incompleto and ahora() < tope:
+            return None, None, (f"Estación abriendo ({real['horaParte']}): {abiertas} de {previstas} pistas previstas. "
+                                f"Se espera a que se complete el parte (como mucho hasta las {tope:%H:%M}).")
         return "parte", real, f"Estación abierta oficialmente ({real['horaParte']}): {real['pistas']} pistas."
     if not real_hoy and not prev_hoy:
         return None, None, "Todavía no está el parte de hoy."
@@ -424,7 +451,7 @@ def generar(forzar=False):
         fecha = ahora().strftime("%d/%m/%Y")
         if ya_publicado(f"{fecha} hoy") or ya_publicado(f"{fecha} cierre"):
             sys.exit("La story de hoy ya está publicada.")
-        tipo, d, motivo = estado_hoy(texto, cfg)
+        tipo, d, motivo = estado_hoy(texto, cfg, esperar_completo=False)
         if tipo is None:
             sys.exit(motivo)
     nombre = "prueba" if forzar else f"{ahora():%Y-%m-%d}" + ("-cierre" if tipo == "cierre" else "")
