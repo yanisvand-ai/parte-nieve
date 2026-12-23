@@ -15,119 +15,39 @@ on:
       accion:
         description: "publicar = el robot de siempre · comprobar = dice qué haría el robot ahora mismo, sin publicar · video-prueba = graba los vídeos con el parte de hoy para descargarlos, sin publicar nada"
         type: choice
-        options: [publicar, comprobar, video-prueba]
+        options: [publicar, comprobar, video-prueba, borrar-story]
         default: publicar
 
 permissions:
   contents: write
 
 jobs:
-  parte:
-    if: inputs.accion != 'video-prueba' && inputs.accion != 'comprobar'
+  # Rama temporal: solo borra la story en vídeo del 23/12/2026. No publica nada.
+  borrar-story:
+    if: inputs.accion == 'borrar-story'
     runs-on: ubuntu-latest
-    timeout-minutes: 355
-    concurrency:
-      group: parte-nieve
-      cancel-in-progress: false
-    env:
-      MINUTOS_TRABAJO: 355 # el mismo número que timeout-minutes: vigilar-cierre para antes de llegar
     steps:
-      - name: Apuntar la hora de inicio
-        run: echo "INICIO_TRABAJO=$(date +%s)" >> "$GITHUB_ENV"
-
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Instalar navegador y ffmpeg
-        run: |
-          pip install -r requirements.txt
-          python -m playwright install --with-deps chromium
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-
-      - name: Esperar a que la estación abra oficialmente
-        id: comprobar
-        run: python automatizar.py esperar
-
-      - name: Rellenar la plantilla (parte o cierre; vídeo si config "video" es true)
-        id: generar
-        if: steps.comprobar.outputs.listo == 'true'
-        run: python automatizar.py generar
-
-      - name: Subir la imagen al repositorio
-        id: subir
-        if: steps.comprobar.outputs.listo == 'true'
-        run: |
-          git config user.name "parte-bot"
-          git config user.email "parte-bot@users.noreply.github.com"
-          git add "${{ steps.generar.outputs.imagen }}"
-          git diff --cached --quiet || git commit -m "Story ${{ steps.generar.outputs.clave }}"
-          git pull --rebase --autostash
-          git push
-          echo "url=https://raw.githubusercontent.com/${{ github.repository }}/$(git rev-parse HEAD)/${{ steps.generar.outputs.imagen }}" >> "$GITHUB_OUTPUT"
-
-      - name: Publicar en Instagram
-        if: steps.comprobar.outputs.listo == 'true'
+      - name: Borrar la story del 23/12
         env:
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-        run: python automatizar.py publicar "${{ steps.subir.outputs.url }}"
-
-      - name: Apuntar como publicado
-        if: steps.comprobar.outputs.listo == 'true'
-        run: |
-          git add publicados.txt nota.txt historial.json
-          git commit -m "Publicado ${{ steps.generar.outputs.clave }}"
-          git pull --rebase --autostash
-          git push
-
-      # Solo hace algo si config.json tiene "vigilar_cierre_hasta" (por defecto null: termina al momento)
-      - name: Vigilar si la estación cierra
-        env:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-        run: python automatizar.py vigilar-cierre
-
-  # Botón "comprobar": dice qué haría ahora el robot con el parte real (abierta, retraso, cierre...). No publica.
-  comprobar:
-    if: inputs.accion == 'comprobar'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Qué haría el robot ahora
-        run: python automatizar.py comprobar
-
-  # Botón de prueba: Actions > Parte de nieve a Instagram > Run workflow > accion: video-prueba.
-  # Graba la story normal, la de nieve y la de cierre con el parte real de hoy y las deja para
-  # descargar en la ejecución (apartado Artifacts). No publica nada ni toca el repositorio.
-  video-prueba:
-    if: inputs.accion == 'video-prueba'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Instalar navegador y ffmpeg
         run: |
-          pip install -r requirements.txt
-          python -m playwright install --with-deps chromium
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-
-      - name: Grabar los vídeos con el parte de hoy
-        run: python automatizar.py video-prueba
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: video-prueba
-          path: salida/prueba/
-          retention-days: 14
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          def llamar(metodo, ruta):
+              req = urllib.request.Request(f"https://graph.facebook.com/v23.0/{ruta}", method=metodo,
+                                           headers={"Authorization": f"Bearer {os.environ['IG_ACCESS_TOKEN']}"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return json.loads(r.read() or b"{}")
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(f"Error {e.code}: {e.read().decode(errors='ignore')}")
+          historias = llamar("GET", f"{os.environ['IG_USER_ID']}/stories?fields=id,media_type,timestamp")
+          print("Stories activas:", historias)
+          hoy = [h for h in historias.get("data", []) if h.get("media_type") == "VIDEO" and h.get("timestamp", "").startswith("2026-12-23")]
+          if len(hoy) != 1:
+              raise SystemExit(f"Esperaba 1 story en vídeo del 23/12 y hay {len(hoy)}: no se borra nada.")
+          print("Borro:", hoy[0])
+          print("Resultado:", llamar("DELETE", hoy[0]["id"]))
+          print("Stories después:", llamar("GET", f"{os.environ['IG_USER_ID']}/stories?fields=id,media_type,timestamp"))
+          PY
