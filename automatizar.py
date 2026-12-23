@@ -53,9 +53,9 @@ GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
-COMPLETAR_APERTURA_MIN = 30 # si el parte está "en proceso de apertura" con menos pistas que las previstas, se espera
-                             # a que se complete, como mucho 30 min desde que se vio la apertura (23/12: 1 pista a las 9:02, 4 a las 9:08)
-CONFIRMAR_APERTURA_MIN = 2 # la apertura oficial tiene que seguir ahí 2 min (por si el parte se está subiendo)
+CONFIRMAR_APERTURA_MIN = 3 # al abrir, el número de pistas tiene que llevar 3 min sin cambiar (el parte se sube por partes)...
+TOPE_APERTURA_MIN = 12     # ...y ser al menos la mitad de las previstas; a los 12 min de ver la apertura se publica lo que haya
+                           # (23/12/2026: 1 pista a las 9:02, 4 a las 9:08, con 8 previstas)
 MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
 T_FOTO_CIERRE = 6.2        # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
 
@@ -118,13 +118,23 @@ def en_temporada(d):
 _apertura_vista = {}  # fecha -> cuándo se vio por primera vez la estación abierta
 
 
+def tope_apertura(fecha):
+    """Hora a la que se publica el parte aunque siga cambiando."""
+    return _apertura_vista.setdefault(fecha, ahora()) + timedelta(minutes=TOPE_APERTURA_MIN)
+
+
 def pistas_previstas_hoy(texto, fecha):
     """Pistas que la previsión del día da como abiertas (None si la previsión no es de hoy)."""
     try:
         for parte in json.loads(texto).get("Partes", []):
             if parte.get("Name", "").startswith("Previsi"):
                 pn = parte["Parte"]["partenieve"]
-                if (pn.get("general", {}).get("fecha") or "").strip() == fecha:
+                general = pn.get("general", {})
+                # Por la tarde el bloque ya habla de mañana pero conserva la fecha de hoy: "...para el dia 20 de diciembre"
+                dia = re.search(r"para el d[ií]a (\d+)", general.get("textoprevisionapertura") or "", re.I)
+                if dia and int(dia.group(1)) != int(fecha[:2]):
+                    return None
+                if (general.get("fecha") or "").strip() == fecha:
                     return int(re.sub(r"\D", "", str(pn["pistas"].get("@totalpistasabiertas", ""))) or 0)
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
@@ -145,16 +155,15 @@ def estado_hoy(texto, cfg, esperar_completo=True):
     prev_hoy = prev["fechaParte"] == fecha and prev["bloque"] == "Previsión"
     real["clave"] = prev["clave"] = f"{fecha} hoy"
     if real_hoy and real["hayPistas"]:
-        # Al abrir, Sierra Nevada sube el parte por partes: se espera a que lleguen las pistas previstas
-        vista = _apertura_vista.setdefault(fecha, ahora())
+        # Al abrir, Sierra Nevada sube el parte por partes: con menos de la mitad de lo previsto se espera un poco
         previstas = pistas_previstas_hoy(texto, fecha)
         abiertas = int(real["pistas"] or 0)
-        incompleto = ("proceso de apertura" in real["avisoHoy"].lower() and previstas and abiertas < previstas)
-        tope = vista + timedelta(minutes=COMPLETAR_APERTURA_MIN)
-        if esperar_completo and incompleto and ahora() < tope:
+        real["pistasPrevistas"] = str(previstas) if previstas and previstas > abiertas else ""
+        tope = tope_apertura(fecha)
+        if esperar_completo and previstas and abiertas * 2 < previstas and ahora() < tope:
             return None, None, (f"Estación abriendo ({real['horaParte']}): {abiertas} de {previstas} pistas previstas. "
                                 f"Se espera a que se complete el parte (como mucho hasta las {tope:%H:%M}).")
-        return "parte", real, f"Estación abierta oficialmente ({real['horaParte']}): {real['pistas']} pistas."
+        return "parte", real, f"Estación abierta oficialmente ({real['horaParte']}): {abiertas} pistas (previstas: {previstas})."
     if not real_hoy and not prev_hoy:
         return None, None, "Todavía no está el parte de hoy."
     if real_hoy:
@@ -206,11 +215,13 @@ def revisar():
         _visto.clear()
         return False, None, motivo
     # Se vuelve a mirar unos minutos después antes de publicar: el parte se sube por partes
-    clave = (tipo, d["clave"])
+    clave = (tipo, d["clave"], d["pistas"])  # si cambia el número de pistas, se vuelve a contar
     for k in [k for k in _visto if k != clave]:
         del _visto[k]
     visto = _visto.setdefault(clave, ahora())
     confirmar = visto + timedelta(minutes=CONFIRMAR_CIERRE_MIN if tipo == "cierre" else CONFIRMAR_APERTURA_MIN)
+    if tipo == "parte" and d["hayPistas"]:
+        confirmar = min(confirmar, tope_apertura(fecha))
     if ahora() < confirmar:
         return False, None, f"{motivo} Se confirma a las {confirmar:%H:%M:%S} antes de publicar."
     print(f"{motivo} Confirmado desde las {visto:%H:%M}.")
@@ -334,11 +345,17 @@ def temporada(fecha):
     return f"{inicio % 100:02d}/{(inicio + 1) % 100:02d}"
 
 
+def texto_previstas(d):
+    """Línea pequeña bajo las pistas abiertas; vacía si ya está abierto todo lo previsto o no hay previsión de hoy."""
+    return f"de {d['pistasPrevistas']} previstas" if d.get("pistasPrevistas") else ""
+
+
 def rellenar(plantilla, d):
     valores = {k: html.escape(str(v)) for k, v in d.items()}
     valores["diaDosCifras"] = d["dia"].zfill(2)
     valores["temporada"] = temporada(ahora())
     valores["horaParte"] = html.escape(":".join(d["horaParte"].split(":")[:2]))  # 8:30:41 -> 8:30
+    valores["pistasPrevistas"] = html.escape(texto_previstas(d))
     valores["nota"] = html.escape(nota_del_coach(d))
     for k, v in valores.items():
         plantilla = plantilla.replace("{{" + k + "}}", v)
@@ -350,6 +367,7 @@ def datos_plantilla(d):
     datos = dict(d)
     datos["diaDosCifras"] = d["dia"].zfill(2)
     datos["temporada"] = temporada(ahora())
+    datos["pistasPrevistas"] = texto_previstas(d)
     return datos
 
 
@@ -662,7 +680,8 @@ def vigilar_cierre():
             print(f"{ahora():%H:%M:%S} No se pudo leer el parte ({e}).", flush=True)
             time.sleep(cada)
             continue
-        cerrada = h["fechaParte"] == hoy and not h["hayPistas"] and h["remontes"] == "0"
+        cerrada = h["fechaParte"] == hoy and not h["hayPistas"] and (
+            h["remontes"] == "0" or h["estadoEstacion"].lower() == "cerrada")
         print(f"{ahora():%H:%M:%S} Hoy {h['fechaParte']} {h['horaParte']}: {h['pistas']} pistas, "
               f"{h['remontes']} remontes. Aviso: {h['avisoHoy']!r}", flush=True)
         if cerrada:

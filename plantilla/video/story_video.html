@@ -57,6 +57,7 @@
   .f1 .etiqueta { top: 40px; margin-left: .09em; }
   .f1 .valor { top: 82px; font-size: 62px; }
   .f1 .detalle { top: 160px; font-size: 15px; color: #ddd4cc; letter-spacing: .08em; font-weight: 600; }
+  .f1 .previstas { top: 157px; font-size: 22px; letter-spacing: 0; color: #f2dea2; }
   #zonasFila { top: 200px; height: 92px; left: 0; width: 960px; }
   #zonasFila .etiqueta { position: absolute; left: 44px; top: 38px; }
   #zonas { position: absolute; left: 300px; top: 0; height: 92px; width: 620px; display: flex; align-items: center;
@@ -162,7 +163,7 @@ function iconoCielo(txt) {
 // ---------- montar la tarjeta de datos ----------
 const datos = document.getElementById('datos');
 const F1 = [
-  { et: 'Pistas', v: D.pistas, w: 196 },
+  { et: 'Pistas', v: D.pistas, det: D.pistasPrevistas, prev: true, w: 196 },
   { et: 'Km esquiables', v: D.km, u: 'KM', w: 276 },
   { et: 'Desnivel', v: D.desnivel, u: 'M', w: 244 },
   { et: 'Remontes', v: D.remontes, det: D.remontesDesglose, w: 244 }
@@ -181,7 +182,7 @@ F1.forEach((c, i) => {
   const el = document.createElement('div');
   el.className = 'celda f1'; el.style.left = x + 'px'; el.style.width = c.w + 'px';
   el.innerHTML = `<div class="etiqueta">${c.et}</div><div class="ancha valor"><span class="num"></span>${c.u ? `<small>${c.u}</small>` : ''}</div>` +
-                 (c.det ? `<div class="detalle">${c.det}</div>` : '');
+                 (c.det ? `<div class="detalle${c.prev ? ' previstas' : ''}">${c.det}</div>` : '');
   datos.appendChild(el); celdas.push({ el, c, fila: 1, i, maxw: c.w - 24 });
   x += c.w;
 });
