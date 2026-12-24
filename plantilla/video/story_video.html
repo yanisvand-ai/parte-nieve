@@ -255,7 +255,7 @@ function crearCopos(n, seed, rmin, rmax, vmin, vmax, amin) {
 const coposLejos = crearCopos(240, 7, 1.0, 2.4, 45, 95, .45);
 const coposMedio = crearCopos(100, 31, 2.8, 5.0, 85, 150, .55);
 const coposCerca = crearCopos(10, 99, 11, 18, 190, 260, .3);
-const NIEVE_DESDE = 3.7, NIEVE_FUNDIDO = .4;     // empieza cuando ya está el parte
+const NIEVE_DESDE = 3.1, NIEVE_FUNDIDO = .4;     // empieza cuando ya está el parte
 const viento = t => -9 * t + 16 * Math.sin(t * .45) + 6 * Math.sin(t * 1.3);   // brisa suave, sin diagonal marcada
 
 function posicion(f, t) {
@@ -410,8 +410,8 @@ function entrar(el, p, dy = 40, dx = 0) {
   el.style.transform = `translate(${dx * (1 - e)}px, ${dy * (1 - e)}px)`;
 }
 function render(tReal) {
-  const tu = tReal - 0.6;   // 0,6 s más de vídeo limpio al principio (logo de la chaqueta)
-  const VEL = 2.2;          // las entradas van 2,2 veces más rápido: el parte está completo en unos 2 s
+  const tu = tReal - 0.4;   // 0,4 s de vídeo limpio al principio y enseguida entra el parte
+  const VEL = 2.6;          // las entradas van 2,6 veces más rápido: el parte está completo a los 2 s
   const t = tu <= 1 ? tu : 1 + (tu - 1) * VEL;
   // Cabecera
   const pc = prog(t, 1.0, .75), ec = easeOut(pc);
@@ -428,54 +428,55 @@ function render(tReal) {
   $('dia').style.transform = `translateY(${128 * (1 - easeOut(prog(t, 2.25, .7)))}px)`;
   entrar($('fecha'), prog(t, 2.55, .6), 14);
 
+  const t2 = t + 1.2;       // los datos entran casi a la vez que la cabecera, sin esperar a que termine
   // Tarjeta de datos
-  const pd = prog(t, 2.6, .75), ed = easeOut(pd);
+  const pd = prog(t2, 2.6, .75), ed = easeOut(pd);
   $('datos').style.opacity = ed; $('datos').style.transform = `translateY(${80 * (1 - ed)}px) scale(${.97 + .03 * ed})`;
   lineas.forEach(o => {
-    const p = easeOut(prog(t, 2.95 + o.orden * .08, .6));
+    const p = easeOut(prog(t2, 2.95 + o.orden * .08, .6));
     o.l.style.transformOrigin = o.eje === 'x' ? 'left' : 'top';
     o.l.style.transform = o.eje === 'x' ? `scaleX(${p})` : `scaleY(${p})`;
   });
   celdas.forEach(o => {
     const t0 = o.fila === 1 ? 3.05 + o.i * .14 : o.fila === 2 ? 4.0 + o.i * .14 : 4.55 + o.i * .14;
-    const p = prog(t, t0, .55);
+    const p = prog(t2, t0, .55);
     const et = o.el.querySelector('.etiqueta'), val = o.el.querySelector('.valor'), num = o.el.querySelector('.num');
     entrar(et, p, 12);
-    const pv = prog(t, t0 + .1, .55);
+    const pv = prog(t2, t0 + .1, .55);
     val.style.opacity = easeOut(pv);
     const dy = 26 * (1 - easeOut(pv));
     val.style.transform = (o.fila === 1 ? 'translateX(-50%) ' : '') + `translateY(${dy}px)`;
     if (o.fila === 1) et.style.transform += ' translateX(-50%)';
     const esNum = o.fila === 1 || o.c.n;
-    num.textContent = esNum ? contar(o.c.v, easeOut(prog(t, t0 + .1, 1.3))) : o.c.v;
+    num.textContent = esNum ? contar(o.c.v, easeOut(prog(t2, t0 + .1, 1.3))) : o.c.v;
     const det = o.el.querySelector('.detalle');
-    if (det) { const q = prog(t, t0 + 1.0, .5); det.style.opacity = easeOut(q); det.style.transform = `translateX(-50%) translateY(${10 * (1 - easeOut(q))}px)`; }
+    if (det) { const q = prog(t2, t0 + 1.0, .5); det.style.opacity = easeOut(q); det.style.transform = `translateX(-50%) translateY(${10 * (1 - easeOut(q))}px)`; }
     const svg = o.el.querySelector('svg');
-    if (svg) { const q = easeOut(prog(t, t0 + .25, .6)); svg.style.opacity = q; svg.style.transform = `scale(${.6 + .4 * q}) rotate(${-30 * (1 - q)}deg)`; }
+    if (svg) { const q = easeOut(prog(t2, t0 + .25, .6)); svg.style.opacity = q; svg.style.transform = `scale(${.6 + .4 * q}) rotate(${-30 * (1 - q)}deg)`; }
   });
-  const pz = prog(t, 3.75, .6);
+  const pz = prog(t2, 3.75, .6);
   entrar(zf.querySelector('.etiqueta'), pz, 10);
-  entrar($('zonas'), prog(t, 3.85, .6), 0, 30);
+  entrar($('zonas'), prog(t2, 3.85, .6), 0, 30);
 
   // Nieve nueva
   if (NEVAR) {
-    const pnn = prog(t, 5.2, .7), enn = easeOut(pnn);
+    const pnn = prog(t2, 5.2, .7), enn = easeOut(pnn);
     $('nueva').style.opacity = enn;
     $('nueva').style.transform = `translateX(-50%) translateY(${20 * (1 - enn)}px) scale(${.92 + .08 * enn})`;
     const ic = $('nueva').querySelector('svg');
     ic.style.transform = `rotate(${-120 * (1 - enn) + 8 * Math.sin(Math.max(0, tu - 3.2) * 1.6)}deg)`;
-    entrar($('nuevaTxt'), prog(t, 5.35, .6), 0, 16);
+    entrar($('nuevaTxt'), prog(t2, 5.35, .6), 0, 16);
   }
 
   // Llamada a la acción
-  const pa = prog(t, NEVAR ? 5.75 : 5.5, .8);
+  const pa = prog(t2, NEVAR ? 5.75 : 5.5, .8);
   const ea = easeBack(pa);
-  const tp = tu - 3.4;      // latido y brillo del botón a velocidad normal
+  const tp = tu - 2.8;      // latido y brillo del botón a velocidad normal
   const pulso = tp > 0 ? .018 * Math.sin(tp * 4.2) * Math.min(1, tp * 2) : 0;
   $('cta').style.opacity = clamp(pa * 2.5);
   $('cta').style.transform = `translateY(${120 * (1 - ea)}px) scale(${1 + pulso})`;
-  const ciclo = ((tu - 3.2) % 2.6 + 2.6) % 2.6;
-  $('brillo').style.transform = `translateX(${tu < 3.2 ? -200 : -200 + ciclo / .9 * 1360}px) skewX(-18deg)`;
+  const ciclo = ((tu - 2.7) % 2.6 + 2.6) % 2.6;
+  $('brillo').style.transform = `translateX(${tu < 2.7 ? -200 : -200 + ciclo / .9 * 1360}px) skewX(-18deg)`;
 
   // Nieve
   pintarNieve(tReal, 1 + pulso);
