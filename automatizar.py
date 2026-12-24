@@ -53,7 +53,8 @@ GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
-CONFIRMAR_APERTURA_MIN = 3 # al abrir, el número de pistas tiene que llevar 3 min sin cambiar (el parte se sube por partes)...
+CONFIRMAR_COMPLETO_MIN = 1 # con el parte casi completo (80 % de las pistas previstas o más), 1 min sin cambios y se publica
+CONFIRMAR_APERTURA_MIN = 3 # con menos, el número de pistas tiene que llevar 3 min sin cambiar (el parte se sube por partes)...
 TOPE_APERTURA_MIN = 12     # ...y ser al menos la mitad de las previstas; a los 12 min de ver la apertura se publica lo que haya
                            # (23/12/2026: 1 pista a las 9:02, 4 a las 9:08, con 8 previstas)
 MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
@@ -167,12 +168,14 @@ def estado_hoy(texto, cfg, esperar_completo=True):
         previstas = pistas_previstas_hoy(texto, fecha)
         abiertas = int(real["pistas"] or 0)
         real["pistasPrevistas"] = str(previstas) if previstas and previstas > abiertas else ""
+        real["casiCompleto"] = bool(previstas and abiertas >= previstas * 0.8)
         tope = tope_apertura(fecha)
         apertura = hora_apertura()
         if esperar_completo and ahora() < apertura:
             return None, None, (f"Primeras pistas abiertas ({real['horaParte']}): {abiertas} de {previstas} previstas. "
                                 f"No se publica antes de las {apertura:%H:%M}.")
-        if esperar_completo and real["horaParte"].zfill(8) < f"{apertura:%H:%M:%S}" and ahora() < tope:
+        completo = bool(previstas) and abiertas >= previstas
+        if esperar_completo and not completo and real["horaParte"].zfill(8) < f"{apertura:%H:%M:%S}" and ahora() < tope:
             return None, None, (f"El parte aún es de las {real['horaParte']} ({abiertas} pistas). Se espera al de las "
                                 f"{apertura:%H:%M} (como mucho hasta las {tope:%H:%M}).")
         if esperar_completo and previstas and abiertas * 2 < previstas and ahora() < tope:
@@ -234,7 +237,10 @@ def revisar():
     for k in [k for k in _visto if k != clave]:
         del _visto[k]
     visto = _visto.setdefault(clave, ahora())
-    confirmar = visto + timedelta(minutes=CONFIRMAR_CIERRE_MIN if tipo == "cierre" else CONFIRMAR_APERTURA_MIN)
+    minutos = CONFIRMAR_CIERRE_MIN if tipo == "cierre" else CONFIRMAR_APERTURA_MIN
+    if tipo == "parte" and d.get("casiCompleto"):
+        minutos = CONFIRMAR_COMPLETO_MIN
+    confirmar = visto + timedelta(minutes=minutos)
     if tipo == "parte" and d["hayPistas"]:
         confirmar = min(confirmar, tope_apertura(fecha))
     if ahora() < confirmar:
@@ -246,7 +252,12 @@ def revisar():
 def comprobar():
     """Dice qué ve ahora en el parte de Sierra Nevada y qué haría el robot. No publica nada."""
     try:
-        print(f"Sierra Nevada ahora: {estado_hoy(leer_json(), config())[2]}")
+        texto = leer_json()
+        print(f"Sierra Nevada ahora: {estado_hoy(texto, config())[2]}")
+        r = campos(texto, "bloque_hoy")
+        for k in ("horaParte", "pistas", "km", "desnivel", "remontes", "remontesDesglose", "zonas", "espesor",
+                  "temperatura", "viento", "estadoCielo", "calidadNieve", "uv"):
+            print(f"Dato {k}: {r[k]}")
     except Exception as e:
         print(f"No se pudo leer el parte ({e}).")
     listo, clave, motivo = revisar()
@@ -280,7 +291,14 @@ def esperar():
         if ahora() >= hasta:
             print(f"Hora límite ({hasta:%H:%M}): la estación no ha abierto oficialmente, no se publica nada.")
             return salida_github(listo="false")
-        time.sleep(cada)
+        time.sleep(pausa(cada))
+
+
+def pausa(cada):
+    """Segundos hasta la siguiente lectura: en la apertura se mira cada 15 s para publicar cuanto antes."""
+    apertura = hora_apertura()
+    abriendo = apertura - timedelta(minutes=1) <= ahora() <= apertura + timedelta(minutes=20)
+    return min(cada, 15) if abriendo or _visto or _apertura_vista else cada
 
 
 def espesor_cm(texto):

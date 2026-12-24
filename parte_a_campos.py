@@ -136,12 +136,17 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
                 cuenta[sigla] = cuenta.get(sigla, 0) + 1
                 break
     desglose = " - ".join(f"{cuenta[s]} {s}" for _, s in TIPOS_REMONTE if s in cuenta)
+    n_remontes = len(abiertos)
+    oficial = _t(rem.get("@totalremontesabiertos"))
+    if real and oficial.isdigit() and int(oficial) != n_remontes:
+        # Manda el total oficial (22/12/2026: total 0 con un telesilla suelto a True). Sin desglose, que no cuadraría.
+        n_remontes, desglose = int(oficial), ""
 
     # --- Zonas con alguna pista abierta
     zonas = []
     for pag in pistas.get("paginas", {}).get("pagina", []):
         for z in pag.get("zona", []):
-            if any(isinstance(v, dict) and abierto(v.get("@estado")) for v in z.values()):
+            if any(isinstance(v, dict) and (abierto(v.get("@estado")) or _t(v.get("@estado")).lower() == "parcial") for v in z.values()):
                 zonas.append(z.get("@nombre", ""))
 
     # --- Actividades abiertas agrupadas por zona
@@ -175,9 +180,9 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
         "km": _fmt(km),
         "kmUnidad": km_unidad,
         "desnivel": _fmt(_num(nieve.get("desnivel"))),
-        "remontes": str(len(abiertos)),
+        "remontes": str(n_remontes),
         "remontesDesglose": desglose,
-        "zonas": ", ".join(zonas),
+        "zonas": ", ".join(zonas).replace("Rio ", "Río ").replace("Jardin ", "Jardín "),
         "calidadNieve": _t(nieve.get("calidadnieve") or nieve.get("calidadborreguiles")),
         "espesor": f"{_t(nieve.get('espesorminimo'))}-{_t(nieve.get('espesormaximo'))}",
         "temperatura": f"{t_min}°C a {t_max}°C",
