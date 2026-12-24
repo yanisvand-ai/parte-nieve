@@ -66,6 +66,18 @@ def _fmt(n):
     return str(int(n)) if float(n).is_integer() else str(round(n, 1)).replace(".", ",")
 
 
+def _intervalo(valores, union, final=""):
+    """['3', '7'] -> '3°C a 7°C'. Ordena de menor a mayor; si son iguales o solo hay uno, un único valor."""
+    nums = []
+    for v in valores:
+        try:
+            nums.append(float(v.replace(",", ".")))
+        except ValueError:
+            pass
+    unicos = sorted(set(nums))
+    return (union.join(_fmt(n) for n in ([unicos[0], unicos[-1]] if len(unicos) > 1 else unicos)) + final) if unicos else "—"
+
+
 def _uv(indice):
     i = _num(indice)
     if i <= 2:
@@ -161,8 +173,12 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
     if _t(observacion_extra):
         obs.append(_t(observacion_extra))
 
-    t_min = _t(meteo.get("mintemperaturaprevistaborreguiles")) or _t(meteo.get("temperaturaveleta"))
-    t_max = _t(meteo.get("maxtemperaturaprevistaborreguiles")) or _t(meteo.get("temperaturaborreguiles"))
+    # Temperatura: mínima la de Veleta (arriba) y máxima la prevista en Borreguiles. Viento: de la zona con menos
+    # a la zona con más, entre Borreguiles y Veleta. Pradollano no cuenta: es el pueblo, no las pistas.
+    temperatura = _intervalo([_t(meteo.get("temperaturaveleta")) or _t(meteo.get("mintemperaturaprevistaborreguiles")),
+                              _t(meteo.get("maxtemperaturaprevistaborreguiles")) or _t(meteo.get("temperaturaborreguiles"))],
+                             "°C a ", "°C")
+    viento = _intervalo([_t(meteo.get("vientoborreguiles")), _t(meteo.get("vientoveleta"))], "-")
 
     return {
         # clave: una story por día y modo (para no publicar dos veces)
@@ -185,8 +201,8 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
         "zonas": ", ".join(zonas).replace("Rio ", "Río ").replace("Jardin ", "Jardín "),
         "calidadNieve": _t(nieve.get("calidadnieve") or nieve.get("calidadborreguiles")),
         "espesor": f"{_t(nieve.get('espesorminimo'))}-{_t(nieve.get('espesormaximo'))}",
-        "temperatura": f"{t_min}°C a {t_max}°C",
-        "viento": _t(meteo.get("vientoborreguiles") or meteo.get("vientoveleta")),
+        "temperatura": temperatura,
+        "viento": viento,
         "estadoCielo": _t(meteo.get("estadocieloborreguiles")),
         "visibilidad": _t(meteo.get("visibilidadborreguiles")),
         "uv": _uv(nieve.get("indiceuv")),
