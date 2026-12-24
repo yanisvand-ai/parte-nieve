@@ -119,8 +119,16 @@ _apertura_vista = {}  # fecha -> cuándo se vio por primera vez la estación abi
 
 
 def tope_apertura(fecha):
-    """Hora a la que se publica el parte aunque siga cambiando."""
-    return _apertura_vista.setdefault(fecha, ahora()) + timedelta(minutes=TOPE_APERTURA_MIN)
+    """Hora a la que se publica el parte aunque siga cambiando: 12 min desde que se ve la apertura,
+    contados como pronto desde la hora de apertura de pistas."""
+    return max(_apertura_vista.setdefault(fecha, ahora()), hora_apertura()) + timedelta(minutes=TOPE_APERTURA_MIN)
+
+
+def hora_apertura():
+    """Las 9:00 de hoy (config "hora_apertura"). Antes, el parte puede salir "Abierta" solo con los primeros
+    remontes: el 24/12/2026 daba 2 pistas a las 8:30, 8 a las 8:56 y 10 a las 9:00."""
+    hora = datetime.strptime(config().get("hora_apertura", "09:00"), "%H:%M").time()
+    return datetime.combine(ahora().date(), hora, MADRID)
 
 
 def pistas_previstas_hoy(texto, fecha):
@@ -160,6 +168,13 @@ def estado_hoy(texto, cfg, esperar_completo=True):
         abiertas = int(real["pistas"] or 0)
         real["pistasPrevistas"] = str(previstas) if previstas and previstas > abiertas else ""
         tope = tope_apertura(fecha)
+        apertura = hora_apertura()
+        if esperar_completo and ahora() < apertura:
+            return None, None, (f"Primeras pistas abiertas ({real['horaParte']}): {abiertas} de {previstas} previstas. "
+                                f"No se publica antes de las {apertura:%H:%M}.")
+        if esperar_completo and real["horaParte"].zfill(8) < f"{apertura:%H:%M:%S}" and ahora() < tope:
+            return None, None, (f"El parte aún es de las {real['horaParte']} ({abiertas} pistas). Se espera al de las "
+                                f"{apertura:%H:%M} (como mucho hasta las {tope:%H:%M}).")
         if esperar_completo and previstas and abiertas * 2 < previstas and ahora() < tope:
             return None, None, (f"Estación abriendo ({real['horaParte']}): {abiertas} de {previstas} pistas previstas. "
                                 f"Se espera a que se complete el parte (como mucho hasta las {tope:%H:%M}).")
@@ -350,10 +365,9 @@ def rellenar(plantilla, d):
     valores["diaDosCifras"] = d["dia"].zfill(2)
     valores["temporada"] = temporada(ahora())
     valores["horaParte"] = html.escape(":".join(d["horaParte"].split(":")[:2]))  # 8:30:41 -> 8:30
-    # "4/8 abiertas hoy": solo si quedan pistas previstas por abrir
+    # "Previsión: 8" bajo las pistas abiertas: solo si quedan pistas previstas por abrir
     prev = d.get("pistasPrevistas") or ""
-    valores["pistasPrevistasBarra"] = f"/{prev}" if prev else ""
-    valores["pistasPrevistasTexto"] = "abiertas hoy" if prev else ""
+    valores["pistasPrevistasTexto"] = f'Previsión: <b style="font-weight:700; color:#f2dea2">{html.escape(prev)}</b>' if prev else ""
     valores["nota"] = html.escape(nota_del_coach(d))
     for k, v in valores.items():
         plantilla = plantilla.replace("{{" + k + "}}", v)
