@@ -97,6 +97,13 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
                 and hora_prev.isdigit() and int(hora_prev) < 14):
             elegido = prev
     pn = elegido["Parte"]["partenieve"]
+    # En el bloque "Hoy", los remontes y pistas en "Prevision" todavía NO están abiertos (24/12/2026: 2 abiertos
+    # y 8 en previsión salían como 10 remontes). En el bloque "Previsión" sí cuentan.
+    real = elegido is hoy
+
+    def abierto(v):
+        return _t(v).lower() != "prevision" and _abierto(v) if real else _abierto(v)
+
     g_hoy_aviso = hoy["Parte"]["partenieve"].get("general", {})
     g_prev_aviso = prev["Parte"]["partenieve"].get("general", {})
 
@@ -121,7 +128,7 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
     if "km" not in _t(pistas.get("@kilometrosesquiables")).lower() and km >= 100:
         km, km_unidad = km / 1000, "Km"  # viene en metros
 
-    abiertos = [v["@nombre"] for v in rem.values() if isinstance(v, dict) and _abierto(v.get("#text"))]
+    abiertos = [v["@nombre"] for v in rem.values() if isinstance(v, dict) and abierto(v.get("#text"))]
     cuenta = {}
     for nombre in abiertos:
         for prefijo, sigla in TIPOS_REMONTE:
@@ -134,13 +141,13 @@ def campos(texto_json, modo="hoy", observacion_extra=""):
     zonas = []
     for pag in pistas.get("paginas", {}).get("pagina", []):
         for z in pag.get("zona", []):
-            if any(isinstance(v, dict) and _abierto(v.get("@estado")) for v in z.values()):
+            if any(isinstance(v, dict) and abierto(v.get("@estado")) for v in z.values()):
                 zonas.append(z.get("@nombre", ""))
 
     # --- Actividades abiertas agrupadas por zona
     por_zona = {}
     for clave, v in pn.get("actividades", {}).items():
-        if isinstance(v, dict) and _abierto(v.get("#text")):
+        if isinstance(v, dict) and abierto(v.get("#text")):
             zona, texto = ACTIVIDADES.get(clave, ("Otras", _t(v.get("@nombre"))))
             por_zona.setdefault(zona, []).append(texto)
 
