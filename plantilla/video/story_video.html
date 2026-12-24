@@ -255,7 +255,7 @@ function crearCopos(n, seed, rmin, rmax, vmin, vmax, amin) {
 const coposLejos = crearCopos(240, 7, 1.0, 2.4, 45, 95, .45);
 const coposMedio = crearCopos(100, 31, 2.8, 5.0, 85, 150, .55);
 const coposCerca = crearCopos(10, 99, 11, 18, 190, 260, .3);
-const NIEVE_DESDE = 3.1, NIEVE_FUNDIDO = .4;     // empieza cuando ya está el parte
+const NIEVE_DESDE = 3.8, NIEVE_FUNDIDO = .4;     // empieza cuando ya está el parte
 const viento = t => -9 * t + 16 * Math.sin(t * .45) + 6 * Math.sin(t * 1.3);   // brisa suave, sin diagonal marcada
 
 function posicion(f, t) {
@@ -410,8 +410,8 @@ function entrar(el, p, dy = 40, dx = 0) {
   el.style.transform = `translate(${dx * (1 - e)}px, ${dy * (1 - e)}px)`;
 }
 function render(tReal) {
-  const tu = tReal - 0.4;   // 0,4 s de vídeo limpio al principio y enseguida entra el parte
-  const VEL = 2.6;          // las entradas van 2,6 veces más rápido: el parte está completo a los 2 s
+  const tu = tReal - 0.5;   // 0,5 s de vídeo limpio al principio y enseguida entra el parte
+  const VEL = 1.7;          // ritmo de las entradas: el parte se va completando hasta los 3 s
   const t = tu <= 1 ? tu : 1 + (tu - 1) * VEL;
   // Cabecera
   const pc = prog(t, 1.0, .75), ec = easeOut(pc);
@@ -471,12 +471,12 @@ function render(tReal) {
   // Llamada a la acción
   const pa = prog(t2, NEVAR ? 5.75 : 5.5, .8);
   const ea = easeBack(pa);
-  const tp = tu - 2.8;      // latido y brillo del botón a velocidad normal
+  const tp = tu - 3.5;      // latido y brillo del botón a velocidad normal
   const pulso = tp > 0 ? .018 * Math.sin(tp * 4.2) * Math.min(1, tp * 2) : 0;
   $('cta').style.opacity = clamp(pa * 2.5);
   $('cta').style.transform = `translateY(${120 * (1 - ea)}px) scale(${1 + pulso})`;
-  const ciclo = ((tu - 2.7) % 2.6 + 2.6) % 2.6;
-  $('brillo').style.transform = `translateX(${tu < 2.7 ? -200 : -200 + ciclo / .9 * 1360}px) skewX(-18deg)`;
+  const ciclo = ((tu - 3.4) % 2.6 + 2.6) % 2.6;
+  $('brillo').style.transform = `translateX(${tu < 3.4 ? -200 : -200 + ciclo / .9 * 1360}px) skewX(-18deg)`;
 
   // Nieve
   pintarNieve(tReal, 1 + pulso);
