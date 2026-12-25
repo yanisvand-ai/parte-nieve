@@ -10,7 +10,8 @@ Receta de un vídeo nuevo:
     tiempo:   [(segundo de la story, segundo del vídeo original), ...]. El ritmo sale de aquí: 10 s de story con
               7 s de original es cámara lenta.
     encuadre: [(segundo de la story, centro x, borde de arriba, alto), ...], en fracción del vídeo original (0 a 1).
-              Con (0, .5, 0, 1) se usa el vídeo vertical entero. El ancho sale solo (9:16).
+              Con (0, .5, 0, 1) se usa el vídeo vertical entero. El ancho sale solo (9:16). Si se sale un poco por
+              arriba se completa con el reflejo del cielo, y por abajo se estira la nieve que queda detrás de los datos.
     lenta:    cómo se crean los fotogramas que faltan en cámara lenta (sin esto, se repiten y va a saltos):
               "flujo" si hay alguien moviéndose; "fija" si la cámara apenas se mueve y no hay nadie (admite 10 veces más lento).
 """
@@ -27,22 +28,33 @@ ANCHO, ALTO, FPS = 1080, 1920, 30
 FINO = "flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp"   # sin esto el color se oscurece un poco
 
 RECETAS = {
-    # Los primeros segundos, antes de que el iPhone haga zoom, a cámara muy lenta (vídeo horizontal)
+    # El trozo más nítido del vídeo (justo al cambiar el iPhone de lente), sin el zoom y a cámara muy lenta.
+    # Vídeo horizontal. "nitido": segundos de los que sale el detalle de la montaña
     "veleta": {
-        "tiempo": [(0, .04), (11, 1.30)], "lenta": "fija",
-        "encuadre": [(0, .4535, .058, .889), (11, .4425, .058, .889)],
+        "tiempo": [(0, 1.60), (15, 4.60)], "lenta": "fija", "nitido": (1.60, 2.70),
+        "encuadre": [(0, .452, .111, .889), (15, .436, .111, .889)],
     },
-    # Nacho bajando en Borreguiles: se acerca un poco para que quede siempre por debajo de los datos
+    # Nacho bajando en Borreguiles: el encuadre le sigue para que quede en el hueco entre los bloques
     "borreguiles": {
         "tiempo": [(0, 0), (11.2, 11.2)],
-        "encuadre": [(0, .5, 0, 1), (1.5, .5, 0, .965), (3.5, .5, 0, .925), (8.0, .5, 0, .905), (9.3, .5, 0, .875), (11.2, .5, 0, .86)],
+        "encuadre": [(0, .44, .06, .8), (1.2, .51, .09, .8), (2.3, .60, .115, .8), (2.9, .60, .125, .8), (4.2, .40, .17, .8), (4.8, .40, .19, .8),
+                     (6.1, .60, .20, .8), (6.7, .60, .20, .8), (8.1, .40, .175, .8), (8.6, .40, .145, .8), (9.9, .56, .09, .8), (11.2, .47, .08, .8)],
     },
-    # Barrido de Borreguiles al Veleta
-    "panoramica": {"tiempo": [(0, 1.95), (13, 14.95)], "encuadre": [(0, .5, 0, 1), (13, .5, 0, 1)]},
-    # Chaqueta blanca: empieza cuando ya ha bajado un poco y se la ve entera por debajo de los datos
+    # Barrido de Borreguiles al Veleta: al final baja un poco la imagen para que la cumbre no quede detrás del título
+    "panoramica": {
+        "tiempo": [(0, 1.95), (13, 14.95)],
+        "encuadre": [(0, .5, 0, 1), (4.5, .5, 0, 1), (7, .5, -.06, 1), (9, .5, -.10, 1), (11.5, .5, -.10, 1), (13, .5, -.07, 1)],
+    },
+    # Chaqueta blanca: desde que empieza el primer giro, a cámara lenta y acercándose según se aleja
     "chaqueta-blanca": {
-        "tiempo": [(0, 5.45), (10, 12.35)], "lenta": "flujo",
-        "encuadre": [(0, .5, 0, .943), (10, .5, 0, .943)],
+        "tiempo": [(0, 7.0), (10, 12.38)], "lenta": "flujo",
+        "encuadre": [(0, .48, .231, .769), (1.85, .48, .242, .758), (3.7, .50, .242, .735), (5.56, .51, .247, .704),
+                     (7.4, .51, .255, .671), (9.26, .53, .246, .637), (10, .53, .247, .625)],
+    },
+    # Nacho con los brazos en alto (el primer vídeo que se usó, ya en 1080x1920): la imagen sube cuando se aleja
+    "nacho": {
+        "tiempo": [(0, 0), (13, 13)],
+        "encuadre": [(0, .5, 0, 1), (5.2, .5, 0, 1), (7.5, .5, .085, .955), (9.5, .5, .145, .943), (13, .5, .150, .943)],
     },
 }
 
@@ -85,8 +97,16 @@ def leer(origen, w, h, desde, hasta):
 def recortar(img, x, y, alto):
     """Recorte 9:16 que empieza en (x, y), sin saltos de un píxel: a doble tamaño y reducido por área."""
     s = 2 * ALTO / alto
+    sobra = y + alto - img.shape[0]
+    if sobra > .5:                                # se sale por abajo: se estira poco a poco el 38 % de abajo
+        v, desde = (np.arange(2 * ALTO) + .5) / (2 * ALTO), .62
+        k = np.clip((v - desde) / (1 - desde), 0, 1)
+        filas = y + alto * (v - k * k * sobra / alto) - .5
+        columnas = x + (np.arange(2 * ANCHO) + .5) / s - .5
+        grande = cv2.remap(img, *np.meshgrid(columnas.astype(np.float32), filas.astype(np.float32)), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101)
+        return cv2.resize(grande, (ANCHO, ALTO), interpolation=cv2.INTER_AREA)
     m = np.array([[s, 0, -x * s], [0, s, -y * s]])
-    grande = cv2.warpAffine(img, m, (2 * ANCHO, 2 * ALTO), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    grande = cv2.warpAffine(img, m, (2 * ANCHO, 2 * ALTO), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101)
     return cv2.resize(grande, (ANCHO, ALTO), interpolation=cv2.INTER_AREA)
 
 
@@ -130,33 +150,66 @@ def con_flujo(origen, w, h, fuente):
         yield cv2.blendLinear(ia, ib, 1 - peso, peso), 0, 0
 
 
-def camara_fija(origen, w, h, fuente, caja, sigma=1.8):
-    """Cámara muy lenta de un paisaje: alinea todos los fotogramas con el del medio (quita el pulso) y cada momento es
-    la media de los que tiene alrededor. Así solo se mueve lo que se mueve de verdad y desaparece el ruido."""
+def movimiento(a, b):
+    """Movimiento de la cámara entre dos fotogramas seguidos (giro, zoom y desplazamiento), en píxeles del original."""
+    k = 4
+    ga, gb = (cv2.cvtColor(cv2.resize(x, None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY) for x in (a, b))
+    p = cv2.goodFeaturesToTrack(ga, 400, .01, 12)
+    q, ok, _ = cv2.calcOpticalFlowPyrLK(ga, gb, p, None)
+    ok = ok.ravel() == 1
+    m, _ = cv2.estimateAffinePartial2D(p[ok] * k, q[ok] * k, method=cv2.RANSAC, ransacReprojThreshold=3)
+    return np.vstack([m, [0, 0, 1]])
+
+
+def camara_fija(origen, w, h, fuente, caja, nitido, sigma=2.5):
+    """Cámara muy lenta de un paisaje. Alinea todos los fotogramas con el primero (quita el pulso y el zoom). El detalle
+    sale de sumar los más nítidos; lo que se mueve de verdad (la nieve que levanta el viento) se añade encima suavizado."""
     n0, n1 = int(fuente[0]), int(np.ceil(fuente[-1]))
     x0, y0, x1, y1 = caja
-    fr = [f[y0:y1, x0:x1].copy() for f in leer(origen, w, h, n0, n1)]
-    gris = [cv2.cvtColor(cv2.resize(f, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY) for f in fr]
-    ref, S = gris[len(fr) // 2], np.diag([2., 2., 1.])
-    mascara = np.zeros_like(ref); mascara[int(.40 * ref.shape[0]):] = 255     # solo la montaña: el cielo no sirve para alinear
-    alineados = []
-    for f, g in zip(fr, gris):
-        p = cv2.goodFeaturesToTrack(ref, 1500, .01, 8, mask=mascara)
-        q, ok, _ = cv2.calcOpticalFlowPyrLK(ref, g, p, None, winSize=(31, 31), maxLevel=4)
-        ok = ok.ravel() == 1
-        m, _ = cv2.findHomography(p[ok], q[ok], cv2.RANSAC, 1.0)
-        _, m = cv2.findTransformECC(ref, g, (m / m[2, 2]).astype(np.float32), cv2.MOTION_HOMOGRAPHY,
-                                    (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-6), mascara, 5)
-        m = S @ m @ np.linalg.inv(S)
-        alineados.append(cv2.warpPerspective(f, m, (f.shape[1], f.shape[0]), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE))
+    tam, T = (x1 - x0, y1 - y0), np.array([[1., 0, x0], [0, 1, y0], [0, 0, 1]])
+    S = np.array([[2, 0, .5], [0, 2, .5], [0, 0, 1]])                            # de la copia a mitad de tamaño a la entera
+    alineados, cubre, M, ant, ref, parecido = [], [], np.eye(3), None, None, []
+    for f in leer(origen, w, h, n0, n1):
+        g = cv2.cvtColor(cv2.resize(f, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
+        if ref is None:
+            ref = g[y0 // 2:y1 // 2, x0 // 2:x1 // 2]
+            mascara = np.zeros_like(ref)
+            mascara[int(.33 * ref.shape[0]):int(.80 * ref.shape[0])] = 255      # solo la montaña: el cielo no sirve para alinear
+        else:
+            M = movimiento(ant, f) @ M                                          # de coordenadas del primero a las de este
+            m = (np.linalg.inv(S) @ M @ T @ S).astype(np.float32)
+            donde = cv2.warpPerspective(mascara, m, g.shape[::-1], flags=cv2.INTER_NEAREST)
+            c, m = cv2.findTransformECC(ref, g, m, cv2.MOTION_HOMOGRAPHY,
+                                        (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 60, 1e-7), donde, 5)
+            parecido.append(c)
+            M = S @ m @ np.linalg.inv(S) @ np.linalg.inv(T)
+            M /= M[2, 2]
+        ant = f
+        modo = cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP
+        alineados.append(cv2.warpPerspective(f, M @ T, tam, flags=modo, borderMode=cv2.BORDER_REPLICATE))
+        borde = cv2.warpPerspective(np.full((h, w), 255, np.uint8), M @ T, tam, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        cubre.append(cv2.GaussianBlur(cv2.erode(borde, np.ones((41, 41), np.uint8)), (0, 0), 12))
+    print(f"{len(alineados)} fotogramas alineados (parecido mínimo {min(parecido):.4f})")
+
+    def media(ks, pesos):
+        a, b = np.zeros((*tam[::-1], 3), np.float32), np.zeros(tam[::-1], np.float32)
+        for k, p in zip(ks, pesos):
+            c = cubre[k].astype(np.float32) * (p / 255)
+            a += alineados[k] * c[..., None]
+            b += c
+        return a / np.maximum(b, 1e-6)[..., None], b
+
+    fps = (n1 - n0) / max(nitido[2], 1e-6)
+    ks = range(int((nitido[1] - nitido[0]) * fps) + 1)
+    base, _ = media(ks, np.ones(len(ks)))
+    base += .55 * (base - cv2.GaussianBlur(base, (0, 0), 1.2))                  # recupera la nitidez que quita la suma
+    chica = (tam[0] // 4, tam[1] // 4)
     for u in fuente - n0:
-        ks = [k for k in range(len(fr)) if abs(k - u) <= 3 * sigma]
-        pesos = np.exp(-.5 * ((np.array(ks) - u) / sigma) ** 2)
-        media = np.zeros(fr[0].shape, np.float32)
-        for k, p in zip(ks, pesos / pesos.sum()):
-            media += alineados[k] * np.float32(p)
-        media += .6 * (media - cv2.GaussianBlur(media, (0, 0), 1.4))      # recupera la nitidez que quita la media
-        yield np.clip(media, 0, 255).astype(np.uint8), x0, y0
+        ks = [k for k in range(len(alineados)) if abs(k - u) <= 3 * sigma]
+        ahora, peso = media(ks, np.exp(-.5 * ((np.array(ks) - u) / sigma) ** 2))
+        dif = cv2.resize((ahora - base) * np.clip(peso * 2, 0, 1)[..., None], chica, interpolation=cv2.INTER_AREA)
+        dif = cv2.resize(cv2.GaussianBlur(dif, (0, 0), 2.2), tam, interpolation=cv2.INTER_CUBIC)
+        yield np.clip(base + dif, 0, 255).astype(np.uint8), x0, y0
 
 
 def preparar(nombre, origen, salida=None):
@@ -169,13 +222,13 @@ def preparar(nombre, origen, salida=None):
     cx, arriba, alto = (curva(enc[:, [0, i]], ts) for i in (1, 2, 3))
     alto = alto * h
     ancho = alto * ANCHO / ALTO
-    xs, ys = np.clip(cx * w - ancho / 2, 0, w - ancho), np.clip(arriba * h, 0, h - alto)
+    xs, ys = np.clip(cx * w - ancho / 2, 0, w - ancho), arriba * h
     modo = r.get("lenta")
     if modo == "fija":
         margen = 70
         caja = (int(max(xs.min() - margen, 0)), int(max(ys.min() - margen, 0)),
                 int(min((xs + ancho).max() + margen, w)), int(min((ys + alto).max() + margen, h)))
-        fotogramas = camara_fija(origen, w, h, fuente, caja)
+        fotogramas = camara_fija(origen, w, h, fuente, caja, (*r["nitido"], r["tiempo"][-1][1] - r["tiempo"][0][1]))
     else:
         fotogramas = (con_flujo if modo == "flujo" else normales)(origen, w, h, fuente)
     salida = Path(salida or AQUI / "fondos" / f"{nombre}.mp4")

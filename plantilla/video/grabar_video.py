@@ -2,7 +2,7 @@
 
 Uso desde Python:
     from grabar_video import grabar_parte, foto_parte, grabar_cierre, leer_fondos
-    fondo = leer_fondos()[0]                                                  # {"nombre", "plantilla", "tema", ...}
+    fondo = leer_fondos()[0]                                                  # {"nombre", "numeros", "dias_grises"}
     grabar_parte(datos: dict, nevar: bool, fondo, salida="salida/parte.mp4")  # parte del día; dura lo que el vídeo de fondo
     foto_parte(datos, nevar, fondo, salida="salida/parte.jpg")                # lo mismo en imagen
     grabar_cierre({"dia", "mes", "diaSemana", "motivo"}, salida="salida/cierre.mp4")   # estación cerrada
@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-FONDOS = AQUI / "fondos"  # un .mp4 por fondo; qué plantilla lleva cada uno está en fondos.json
+FONDOS = AQUI / "fondos"  # un .mp4 por fondo; dónde van los números en cada uno está en fondos.json
 FPS = 30
 MAX_SEGUNDOS = 15         # la story del parte dura lo que su fondo, como mucho esto
 T_FOTO = 6.0              # segundo que se usa para la imagen: todos los datos dentro y contados
@@ -51,7 +51,7 @@ def _abrir(p, plantilla, **variables):
 
 def _abrir_parte(p, datos, nevar, fondo):
     return _abrir(p, "parte_video.html", DATOS=datos, NEVAR=bool(nevar),
-                  DISENO={"plantilla": fondo["plantilla"], "tema": fondo["tema"]})
+                  DISENO={"numeros": fondo.get("numeros", "abajo")})
 
 
 def _trozo_parte(args):
@@ -152,9 +152,10 @@ def grabar_cierre(datos: dict, salida, procesos: int = None):
 
 EJEMPLO = {
     "temporada": "26/27", "dia": "19", "mes": "DIC", "anio": "26", "diaSemana": "SÁBADO",
-    "pistas": "6", "pistasPrevistas": "8", "km": "2,8", "remontes": "8", "zonas": "Borreguiles, Jardín de Nieve",
+    "pistas": "6", "pistasPrevistas": "8", "km": "2,8", "desnivel": "115", "remontes": "8", "remontesDesglose": "2 TC - 3 TS - 3 ALF",
+    "zonas": "Borreguiles, Jardín de Nieve",
     "espesor": "20-40", "temperatura": "-7°C a 1°C", "viento": "20-35", "estadoCielo": "Despejado",
-    "calidadNieve": "Polvo", "visibilidad": "Total", "nieveNueva": "",
+    "calidadNieve": "Polvo", "uv": "Bajo", "nieveNueva": "",
 }
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ Qué se publica cada día (una sola story por tipo y día, apuntada en publicado
       Vídeo animado si config "video" es true; si no, o si algo del vídeo falla, la imagen de siempre.
     - Estación cerrada (la previsión del día o el bloque "Hoy" dicen 0 pistas, sin hablar de retraso),
       en plena temporada y con "publicar_cierre": true: la story de CIERRE ("DD/MM/AAAA cierre").
-      Cada día sale un fondo distinto, con su plantilla (plantilla/video/fondos.json y elegir_fondo).
+      Cada día sale un vídeo de fondo distinto (plantilla/video/fondos.json y elegir_fondo).
     - Con "vigilar_cierre_hasta": "HH:MM", si después de publicar el parte el bloque "Hoy" pasa a
       cerrado antes de esa hora, se publica también la story de cierre (una vez).
 
@@ -468,7 +468,7 @@ def foto_parte(d, destino, formato):
             break
         try:
             grabar_video.foto_parte(datos_plantilla(d), nieva(d), fondo, destino)
-            print(f"Fondo de hoy: {fondo['nombre']} (plantilla {fondo['plantilla']}, tema {fondo['tema']})")
+            print(f"Fondo de hoy: {fondo['nombre']}")
             return fondo
         except Exception as e:
             print(f"El fondo {fondo['nombre']} ha fallado ({repr(e)[:160]}...): se prueba con otro.")

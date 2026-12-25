@@ -3,7 +3,7 @@
 Cada mañana de temporada, sin que nadie haga nada:
 
 1. Un "robot" gratuito de GitHub se pone en marcha de madrugada y mira cada minuto si Sierra Nevada ha subido el parte de hoy (suele salir hacia las 8:05).
-2. Cuando la estación abre, coge los datos y rellena la plantilla del día (pistas, km, remontes, zonas, nieve, tiempo, viento y fecha). Cada día sale con un vídeo de fondo distinto. Si el espesor ha subido desde el último parte, añade "+X cm de nieve nueva" (lo calcula con `historial.json`).
+2. Cuando la estación abre, coge los datos y rellena la plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, calidad de nieve, UV y fecha). Cada día sale con un vídeo de fondo distinto. Si el espesor ha subido desde el último parte, añade "+X cm de nieve nueva" (lo calcula con `historial.json`).
 3. Publica la story en el Instagram de la escuela.
 4. Se apunta que ese día ya está publicado, para no repetirlo.
 
@@ -110,26 +110,26 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 
 ### Los vídeos de fondo y cómo rotan
 
-Cada vídeo de `plantilla/video/fondos/` está apuntado en `plantilla/video/fondos.json` con su plantilla y su tema:
+El diseño es siempre el mismo: bloques separados, con un hueco en medio para que se vea el vídeo. Cada vídeo de `plantilla/video/fondos/` está apuntado en `plantilla/video/fondos.json` con el sitio de los números de pistas:
 
-| Vídeo | Plantilla | Tema |
+| Vídeo | Números | Qué se ve en el hueco |
 |---|---|---|
-| `veleta` | cielo: título grande arriba y fichas abajo | oscuro |
-| `borreguiles` | pista: datos arriba y el esquiador libre debajo | oscuro |
-| `panoramica` | postal: tarjeta abajo y el paisaje libre arriba | claro |
-| `chaqueta-blanca` | pista | claro |
-| `nacho` | pista | oscuro |
+| `veleta` | abajo, con el resto de datos | la cumbre del Veleta a cámara muy lenta |
+| `borreguiles` | arriba, junto al título | Nacho bajando en Borreguiles |
+| `panoramica` | abajo | barrido de Borreguiles al Veleta |
+| `chaqueta-blanca` | arriba | los primeros giros, a cámara lenta |
+| `nacho` | arriba | Nacho con los brazos en alto y arrancando |
 
 - Cada día sale el vídeo que lleva **más tiempo sin usarse**, y nunca el mismo dos stories seguidas. El que ha salido cada día queda en `historial.json` (`fondos`).
 - Los días de nieve, niebla o cielo cubierto van antes los que pegan con ese tiempo: `"dias_grises"` puede ser `ideal`, `vale` o `evitar`.
 - **Para quitar un vídeo**, borrad su línea de `fondos.json`. **Para añadir uno**, hace falta una receta en `plantilla/video/preparar_fondo.py` (qué trozo se usa y cómo se encuadra), ejecutar ese programa con el vídeo original y añadir su línea. Uno nuevo sale en la siguiente story.
-- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Si sale un esquiador, en la mitad de abajo de la imagen. Lo que más falta hace: días nublados y nevando.
+- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Si sale un esquiador, en el centro de la imagen y sin acercarse demasiado. Sin zoom del móvil: quita calidad. Lo que más falta hace: días nublados y nevando.
 
 ---
 
 ## Para cambiar el diseño (más adelante)
 
-- El diseño de la story está en `plantilla/video/parte_video.html` (las tres plantillas y los dos temas) y el de los días de cierre en `plantilla/video/cierre_video.html`.
+- El diseño de la story está en `plantilla/video/parte_video.html` y el de los días de cierre en `plantilla/video/cierre_video.html`.
 - Para ver cómo queda un fondo con datos de ejemplo, sin publicar nada: `python plantilla/video/grabar_video.py veleta` (añadid `nieve` al final para verlo nevando). Deja `prueba.mp4` en esa carpeta.
 - Nada importante por debajo de 1640 píxeles: ahí va la barra de respuesta de Instagram.
 - La imagen clásica de reserva está en `plantilla/story.html`, con el fondo de `plantilla/original/parte-nieve-2026-12-07.png`.

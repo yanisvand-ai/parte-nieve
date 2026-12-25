@@ -1,7 +1,7 @@
 [
-  {"nombre": "veleta", "plantilla": "cielo", "tema": "oscuro", "dias_grises": "evitar"},
-  {"nombre": "borreguiles", "plantilla": "pista", "tema": "oscuro", "dias_grises": "vale"},
-  {"nombre": "panoramica", "plantilla": "postal", "tema": "claro", "dias_grises": "evitar"},
-  {"nombre": "chaqueta-blanca", "plantilla": "pista", "tema": "claro", "dias_grises": "evitar"},
-  {"nombre": "nacho", "plantilla": "pista", "tema": "oscuro", "dias_grises": "ideal"}
+  {"nombre": "veleta", "numeros": "abajo", "dias_grises": "evitar"},
+  {"nombre": "borreguiles", "numeros": "arriba", "dias_grises": "vale"},
+  {"nombre": "panoramica", "numeros": "abajo", "dias_grises": "evitar"},
+  {"nombre": "chaqueta-blanca", "numeros": "arriba", "dias_grises": "evitar"},
+  {"nombre": "nacho", "numeros": "arriba", "dias_grises": "ideal"}
 ]
