@@ -110,28 +110,28 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 
 ### Los vídeos de fondo y cómo rotan
 
-El diseño es siempre el mismo: bloques separados, con un hueco en medio para que se vea el vídeo. Cada vídeo de `plantilla/video/fondos/` está apuntado en `plantilla/video/fondos.json` con el sitio de los números de pistas:
+El diseño es siempre el mismo (`plantilla/video/story_video.html`) y lo que cambia cada día es el vídeo de detrás. Los vídeos están en `plantilla/video/fondos/` y apuntados en `plantilla/video/fondos.json`:
 
-| Vídeo | Números | Qué se ve en el hueco |
-|---|---|---|
-| `veleta` | abajo, con el resto de datos | la cumbre del Veleta a cámara muy lenta |
-| `borreguiles` | arriba, junto al título | Nacho bajando en Borreguiles |
-| `panoramica` | abajo | barrido de Borreguiles al Veleta |
-| `chaqueta-blanca` | arriba | los primeros giros, a cámara lenta |
-| `nacho` | arriba | Nacho con los brazos en alto y arrancando |
+| Vídeo | Qué se ve |
+|---|---|
+| `veleta` | la cumbre del Veleta a cámara muy lenta, por encima del título |
+| `borreguiles` | Nacho bajando y la estación de Borreguiles al fondo |
+| `panoramica` | barrido de Borreguiles al Veleta |
+| `chaqueta-blanca` | los primeros giros, a cámara lenta |
+| `nacho` | Nacho con los brazos en alto y arrancando (el primer vídeo que se usó) |
 
 - Cada día sale el vídeo que lleva **más tiempo sin usarse**, y nunca el mismo dos stories seguidas. El que ha salido cada día queda en `historial.json` (`fondos`).
 - Los días de nieve, niebla o cielo cubierto van antes los que pegan con ese tiempo: `"dias_grises"` puede ser `ideal`, `vale` o `evitar`.
 - **Para quitar un vídeo**, borrad su línea de `fondos.json`. **Para añadir uno**, hace falta una receta en `plantilla/video/preparar_fondo.py` (qué trozo se usa y cómo se encuadra), ejecutar ese programa con el vídeo original y añadir su línea. Uno nuevo sale en la siguiente story.
-- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Si sale un esquiador, en el centro de la imagen y sin acercarse demasiado. Sin zoom del móvil: quita calidad. Lo que más falta hace: días nublados y nevando.
+- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Que lo más bonito (la cumbre, la estación) quede en la parte de arriba de la imagen, que es lo que no tapan los bloques, y el esquiador en el centro. Sin zoom del móvil: quita calidad. Lo que más falta hace: días nublados y nevando.
 
 ---
 
 ## Para cambiar el diseño (más adelante)
 
-- El diseño de la story está en `plantilla/video/parte_video.html` y el de los días de cierre en `plantilla/video/cierre_video.html`.
+- El diseño de la story está en `plantilla/video/story_video.html` y el de los días de cierre en `plantilla/video/cierre_video.html`.
 - Para ver cómo queda un fondo con datos de ejemplo, sin publicar nada: `python plantilla/video/grabar_video.py veleta` (añadid `nieve` al final para verlo nevando). Deja `prueba.mp4` en esa carpeta.
-- Nada importante por debajo de 1640 píxeles: ahí va la barra de respuesta de Instagram.
+- Nada importante en la parte de abajo de la imagen: ahí va la barra de respuesta de Instagram.
 - La imagen clásica de reserva está en `plantilla/story.html`, con el fondo de `plantilla/original/parte-nieve-2026-12-07.png`.
 
 > `guia.html` es un plan antiguo (Make + Placid + Telegram) y ya no se usa.

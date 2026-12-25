@@ -2,7 +2,7 @@
 
 Uso desde Python:
     from grabar_video import grabar_parte, foto_parte, grabar_cierre, leer_fondos
-    fondo = leer_fondos()[0]                                                  # {"nombre", "numeros", "dias_grises"}
+    fondo = leer_fondos()[0]                                                  # {"nombre", "dias_grises"}
     grabar_parte(datos: dict, nevar: bool, fondo, salida="salida/parte.mp4")  # parte del día; dura lo que el vídeo de fondo
     foto_parte(datos, nevar, fondo, salida="salida/parte.jpg")                # lo mismo en imagen
     grabar_cierre({"dia", "mes", "diaSemana", "motivo"}, salida="salida/cierre.mp4")   # estación cerrada
@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-FONDOS = AQUI / "fondos"  # un .mp4 por fondo; dónde van los números en cada uno está en fondos.json
+FONDOS = AQUI / "fondos"  # un .mp4 por fondo; el orden y los días que le van a cada uno están en fondos.json
 FPS = 30
 MAX_SEGUNDOS = 15         # la story del parte dura lo que su fondo, como mucho esto
 T_FOTO = 6.0              # segundo que se usa para la imagen: todos los datos dentro y contados
@@ -49,16 +49,11 @@ def _abrir(p, plantilla, **variables):
     return nav, pg
 
 
-def _abrir_parte(p, datos, nevar, fondo):
-    return _abrir(p, "parte_video.html", DATOS=datos, NEVAR=bool(nevar),
-                  DISENO={"numeros": fondo.get("numeros", "abajo")})
-
-
 def _trozo_parte(args):
-    datos, nevar, fondo, ks, dir_fondo, dir_frames = args
+    datos, nevar, ks, dir_fondo, dir_frames = args
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        nav, pg = _abrir_parte(p, datos, nevar, fondo)
+        nav, pg = _abrir(p, "story_video.html", DATOS=datos, NEVAR=bool(nevar))
         for k in ks:
             pg.evaluate("src => window.ponerFondo(src)", (Path(dir_fondo) / f"{k + 1:04d}.jpg").as_uri())
             pg.evaluate(f"window.render({k / FPS})")
@@ -105,7 +100,7 @@ def grabar_parte(datos: dict, nevar: bool, fondo: dict, salida, procesos: int = 
             raise RuntimeError(f"El fondo {fondo['nombre']} dura muy poco ({n / FPS:.1f} s).")
         procesos, partes = _repartir(list(range(n)), procesos)
         with ProcessPoolExecutor(procesos) as ex:
-            list(ex.map(_trozo_parte, [(datos, nevar, fondo, pk, str(dir_fondo), str(dir_frames)) for pk in partes]))
+            list(ex.map(_trozo_parte, [(datos, nevar, pk, str(dir_fondo), str(dir_frames)) for pk in partes]))
         _codificar(dir_frames, salida)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -121,7 +116,7 @@ def foto_parte(datos: dict, nevar: bool, fondo: dict, salida, t: float = T_FOTO)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), "-i", str(FONDOS / f"{fondo['nombre']}.mp4"),
                         "-frames:v", "1", "-vf", A_JPG, "-q:v", "2", str(jpg)], check=True)
         with sync_playwright() as p:
-            nav, pg = _abrir_parte(p, datos, nevar, fondo)
+            nav, pg = _abrir(p, "story_video.html", DATOS=datos, NEVAR=bool(nevar))
             pg.evaluate("src => window.ponerFondo(src)", jpg.as_uri())
             pg.evaluate(f"window.render({t})")
             pg.screenshot(path=str(salida), type="jpeg", quality=92)
@@ -151,7 +146,7 @@ def grabar_cierre(datos: dict, salida, procesos: int = None):
 
 
 EJEMPLO = {
-    "temporada": "26/27", "dia": "19", "mes": "DIC", "anio": "26", "diaSemana": "SÁBADO",
+    "temporada": "26/27", "diaDosCifras": "19", "mes": "DIC", "anio": "26", "diaSemana": "SÁBADO",
     "pistas": "6", "pistasPrevistas": "8", "km": "2,8", "desnivel": "115", "remontes": "8", "remontesDesglose": "2 TC - 3 TS - 3 ALF",
     "zonas": "Borreguiles, Jardín de Nieve",
     "espesor": "20-40", "temperatura": "-7°C a 1°C", "viento": "20-35", "estadoCielo": "Despejado",
