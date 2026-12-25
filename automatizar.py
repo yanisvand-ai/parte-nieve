@@ -9,7 +9,7 @@ Pasos (los lanza el workflow de GitHub Actions, también se pueden probar a mano
     python automatizar.py publicar URL_PUBLICA_DE_LA_IMAGEN
     python automatizar.py vigilar-cierre # tras publicar, mira si la estación cierra (si hay "vigilar_cierre_hasta")
     python automatizar.py probar         # genera la imagen aunque ya esté publicada (no publica)
-    python automatizar.py video-prueba   # graba los vídeos con el parte real en salida/prueba/ (no publica)
+    python automatizar.py video-prueba   # graba todos los fondos con el parte real en salida/prueba/ (no publica)
 
 Qué se publica cada día (una sola story por tipo y día, apuntada en publicados.txt):
     - Estación ABIERTA OFICIALMENTE: el parte ("DD/MM/AAAA hoy"), con los datos reales del bloque "Hoy".
@@ -17,6 +17,7 @@ Qué se publica cada día (una sola story por tipo y día, apuntada en publicado
       Vídeo animado si config "video" es true; si no, o si algo del vídeo falla, la imagen de siempre.
     - Estación cerrada (la previsión del día o el bloque "Hoy" dicen 0 pistas, sin hablar de retraso),
       en plena temporada y con "publicar_cierre": true: la story de CIERRE ("DD/MM/AAAA cierre").
+      Cada día sale un vídeo de fondo distinto (plantilla/video/fondos.json y elegir_fondo).
     - Con "vigilar_cierre_hasta": "HH:MM", si después de publicar el parte el bloque "Hoy" pasa a
       cerrado antes de esa hora, se publica también la story de cierre (una vez).
 
@@ -45,7 +46,7 @@ RAIZ = Path(__file__).resolve().parent
 URL_PARTE = "https://umb.sierranevada.es/umbraco/api/parte/previsiones?culture=es"
 PUBLICADOS = RAIZ / "publicados.txt"
 NOTA = RAIZ / "nota.txt"
-HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado (nieve nueva) y avisos de la estación
+HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado (nieve nueva), avisos de la estación y fondos usados
 VIDEO = RAIZ / "plantilla" / "video"  # plantillas animadas y grabar_video.py
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MADRID = ZoneInfo("Europe/Madrid")
@@ -315,7 +316,7 @@ def leer_todo_historial():
 
 
 def leer_historial():
-    """Espesor de cada día publicado: {"AAAA-MM-DD": [min, max]} (sin la sección "avisos")."""
+    """Espesor de cada día publicado: {"AAAA-MM-DD": [min, max]} (sin las secciones "avisos" y "fondos")."""
     return {k: v for k, v in leer_todo_historial().items() if k[:1].isdigit()}
 
 
@@ -361,6 +362,8 @@ def guardar_historial(d):
         historial.setdefault("avisos", {})[dia_aviso] = d.get("avisoHoy", "")
     except ValueError:
         pass
+    if d.get("fondo"):  # para que mañana toque otro (ver elegir_fondo)
+        historial.setdefault("fondos", {})[fecha_parte(d).isoformat()] = d["fondo"]
     HISTORIAL.write_text(json.dumps(historial, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -406,6 +409,32 @@ def nieva(d):
     return bool(re.search(r"niev|nev", d.get("estadoCielo", ""), re.I))
 
 
+def dia_gris(d):
+    """Nevando, lluvia, niebla o cielo cubierto (con "poco nuboso", "intervalos" o "claros" no cuenta)."""
+    cielo = d.get("estadoCielo", "").lower()
+    if re.search(r"niev|nev|lluv|chubas|tormen|niebla|neblin|bruma", cielo):
+        return True
+    return bool(re.search(r"nub|cubiert", cielo)) and not re.search(r"poco|parcial|interval|claro", cielo)
+
+
+def elegir_fondo(d, descartados=()):
+    """Vídeo de fondo del día: el que lleva más tiempo sin salir (los nuevos, primero) y nunca el de la última story.
+    Los días grises van antes los que pegan con ese tiempo ("dias_grises" en fondos.json: ideal, vale o evitar).
+    Los días usados están en historial.json ("fondos"). Devuelve None si no hay ninguno."""
+    grabar_video, _ = modulos_video()
+    fondos = [f for f in grabar_video.leer_fondos() if f["nombre"] not in descartados]
+    hoy = fecha_parte(d).isoformat()
+    usados = {dia: f for dia, f in sorted(leer_todo_historial().get("fondos", {}).items()) if dia < hoy}
+    ultima_vez = {f: dia for dia, f in usados.items()}
+    ultimo = list(usados.values())[-1] if usados else None
+    candidatos = [f for f in fondos if f["nombre"] != ultimo] or fondos
+    if dia_gris(d) and candidatos:
+        nota = {"ideal": 0, "vale": 1}
+        mejor = min(nota.get(f.get("dias_grises"), 2) for f in candidatos)
+        candidatos = [f for f in candidatos if nota.get(f.get("dias_grises"), 2) == mejor]
+    return min(candidatos, key=lambda f: ultima_vez.get(f["nombre"], ""), default=None)
+
+
 def modulos_video():
     if str(VIDEO) not in sys.path:
         sys.path.insert(0, str(VIDEO))
@@ -424,6 +453,27 @@ def datos_cierre(d):
 
 
 def foto_parte(d, destino, formato):
+    """Imagen del parte: un fotograma de la story animada con el fondo que toca hoy. De paso comprueba que ese
+    fondo funciona: si falla, prueba con otro, y si tampoco, usa la plantilla clásica.
+    Devuelve el fondo usado, o None si ha salido la clásica."""
+    descartados = []
+    while formato == "story" and len(descartados) < 2:
+        try:
+            grabar_video, _ = modulos_video()
+            fondo = elegir_fondo(d, descartados)
+        except Exception as e:
+            print(f"No se pudo elegir el fondo ({e!r}).")
+            break
+        if not fondo:
+            break
+        try:
+            grabar_video.foto_parte(datos_plantilla(d), nieva(d), fondo, destino)
+            print(f"Fondo de hoy: {fondo['nombre']}")
+            return fondo
+        except Exception as e:
+            print(f"El fondo {fondo['nombre']} ha fallado ({repr(e)[:160]}...): se prueba con otro.")
+            descartados.append(fondo["nombre"])
+    print("Sin fondo que funcione: se usa la plantilla clásica.")
     from playwright.sync_api import sync_playwright
 
     ancho, alto = TAMANOS[formato]
@@ -440,6 +490,7 @@ def foto_parte(d, destino, formato):
         pag.screenshot(path=str(destino), type="jpeg", quality=92)
         nav.close()
     html_tmp.unlink()
+    return None
 
 
 def foto_cierre(datos, destino):
@@ -460,7 +511,7 @@ def foto_cierre(datos, destino):
 def preparar(d, tipo, cfg, destino):
     """Genera la imagen (siempre, sirve de respaldo y de registro) y el vídeo si "video" es true.
     Guarda salida/ultimo.json con lo que hay que publicar y lo devuelve."""
-    d = dict(d, tipo=tipo, video="")
+    d = dict(d, tipo=tipo, video="", fondo="")
     formato = cfg.get("formato", "story")
     destino.parent.mkdir(exist_ok=True)
     if tipo == "cierre":
@@ -471,7 +522,8 @@ def preparar(d, tipo, cfg, destino):
         foto_cierre(dc, destino)
     else:
         d["nieveNueva"] = nieve_nueva(d)
-        foto_parte(d, destino, formato)
+        fondo = foto_parte(d, destino, formato)
+        d["fondo"] = fondo["nombre"] if fondo else ""
     print(f"Imagen generada: {destino.relative_to(RAIZ)}")
     if cfg.get("video") and formato == "story":
         mp4 = RAIZ / "salida" / f"{tipo}.mp4"  # no se sube al repositorio (.gitignore)
@@ -481,7 +533,9 @@ def preparar(d, tipo, cfg, destino):
             if tipo == "cierre":
                 grabar_video.grabar_cierre(dc, mp4)
             else:
-                grabar_video.grabar_video(datos_plantilla(d), nieva(d), mp4)
+                if not fondo:
+                    raise RuntimeError("no hay ningún fondo que funcione")
+                grabar_video.grabar_parte(datos_plantilla(d), nieva(d), fondo, mp4)
             d["video"] = str(mp4.relative_to(RAIZ))
             print(f"Vídeo generado: {d['video']} ({time.time() - t0:.0f} s, {mp4.stat().st_size / 1e6:.1f} MB)")
         except Exception as e:  # sin vídeo se publica la imagen
@@ -726,7 +780,7 @@ def vigilar_cierre():
 
 
 def video_prueba():
-    """Graba con el parte real de hoy la story normal, la de nieve y la de cierre en salida/prueba/.
+    """Graba con el parte real de hoy una story por cada fondo, una nevando y la de cierre en salida/prueba/.
     No publica nada ni toca el repositorio."""
     grabar_video, motivo_cierre = modulos_video()
     cfg = config()
@@ -736,10 +790,13 @@ def video_prueba():
     carpeta.mkdir(parents=True, exist_ok=True)
     dc = datos_cierre(d)
     tipo, _, ahora_txt = estado_hoy(leer_json(), cfg)
+    fondos, nevando = grabar_video.leer_fondos(), dict(d, estadoCielo="Nevando", nieveNueva=d["nieveNueva"] or "+10-20 cm desde ayer")
+    del_dia, de_nieve = elegir_fondo(d), elegir_fondo(nevando)
     info = "\n".join([
         f"Parte usado: {d['fechaParte']} {d['horaParte']} (bloque {d['bloque']}): {d['pistas']} pistas, "
         f"{d['km']} km, {d['remontes']} remontes, cielo {d['estadoCielo']!r}",
         f"Nieve automática hoy (regla niev|nev en el cielo): {'sí' if nieva(d) else 'no'} · nieveNueva: {d['nieveNueva']!r}",
+        f"Fondos: {', '.join(f['nombre'] for f in fondos)}. Con este parte tocaría: {del_dia and del_dia['nombre']}; nevando: {de_nieve and de_nieve['nombre']}",
         f"avisoHoy ({d['fechaHoy']}): {d['avisoHoy']!r}",
         f"avisoPrevision ({d['fechaPrevision']}): {d['avisoPrevision']!r}",
         f"Aviso usado para el cierre: {aviso_del_dia(d)!r}",
@@ -749,9 +806,9 @@ def video_prueba():
     ])
     print(info)
     (carpeta / "info.txt").write_text(info + "\n", encoding="utf-8")
-    trabajos = [
-        ("parte-normal.mp4", lambda f: grabar_video.grabar_video(datos_plantilla(d), False, f)),
-        ("parte-nevando.mp4", lambda f: grabar_video.grabar_video(datos_plantilla(d), True, f)),
+    trabajos = [(f"parte-{x['nombre']}.mp4", lambda f, x=x: grabar_video.grabar_parte(datos_plantilla(d), nieva(d), x, f)) for x in fondos]
+    trabajos += [
+        ("parte-nevando.mp4", lambda f: grabar_video.grabar_parte(datos_plantilla(nevando), True, de_nieve, f)),
         ("cierre.mp4", lambda f: grabar_video.grabar_cierre(dc, f)),
     ]
     for nombre, grabar in trabajos:
