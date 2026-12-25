@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!--
+  Parte de nieve animado · Ski Performance Academy (1080 x 1920). Tres plantillas que van rotando con los vídeos:
+    cielo   título grande sobre el cielo y fichas abajo (vídeos con mucho cielo: Veleta)
+    postal  todo en una tarjeta en la mitad de abajo y el paisaje libre arriba (panorámicas)
+    pista   los datos arriba y el esquiador libre debajo (vídeos siguiendo a alguien)
+  Cada una puede ir en tema "oscuro" (topo y dorado) o "claro" (crema y marrón).
+
+  Entradas: window.DATOS (campos del parte), window.NEVAR (true/false) y window.DISENO = {plantilla, tema}.
+  render(t) dibuja el segundo t y todo depende solo de t, así se graba fotograma a fotograma.
+  Fondo: window.ponerFondo(rutaJPG) antes de cada render(t). Espera a window.listo antes del primer fotograma.
+  Nada importante por debajo de y = 1640: ahí va la barra de respuesta de Instagram.
+-->
+<style>
+  @font-face { font-family: 'Archivo'; src: url('fonts/archivo.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+  @font-face { font-family: 'Inter'; src: url('fonts/inter.woff2') format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+  body { position: relative; font-family: 'Inter', sans-serif; color: var(--texto); }
+  body.oscuro { --texto: #f8f4ee; --suave: #ece2d7; --acento: #f2dea2; --panel: rgba(64, 47, 39, .68); --linea: rgba(242, 239, 234, .22);
+                --boton: #f2dea2; --botonTexto: #3a2b24; --borde: rgba(242, 222, 162, .20); --sombraTexto: 0 1px 5px rgba(30, 20, 15, .35); }
+  body.claro  { --texto: #3a2a23; --suave: #6b5145; --acento: #7a4b3a; --panel: rgba(248, 244, 238, .90); --linea: rgba(58, 42, 35, .17);
+                --boton: #4b362d; --botonTexto: #fbf3e2; --borde: rgba(255, 255, 255, .55); --sombraTexto: none; }
+
+  #bg { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
+  #tinte { position: absolute; inset: 0; }
+  body.cielo #tinte { background: linear-gradient(180deg, rgba(34, 24, 18, .46) 0, rgba(34, 24, 18, .30) 380px, rgba(34, 24, 18, 0) 720px, rgba(34, 24, 18, 0) 1000px, rgba(34, 24, 18, .30) 1500px); }
+  body.postal #tinte { background: linear-gradient(180deg, rgba(34, 24, 18, .30) 0, rgba(34, 24, 18, 0) 260px); }
+  body.pista #tinte { background: linear-gradient(180deg, rgba(34, 24, 18, .34) 0, rgba(34, 24, 18, 0) 300px); }
+  canvas { position: absolute; inset: 0; width: 1080px; height: 1920px; pointer-events: none; }
+
+  .ancha { font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 640; line-height: 1; }
+  .et { font-weight: 650; font-size: 22px; letter-spacing: .11em; text-transform: uppercase; line-height: 1.1; color: var(--suave); white-space: nowrap; }
+  .panel { background: var(--panel); border: 1.5px solid var(--borde); border-radius: 34px; text-shadow: var(--sombraTexto);
+           -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1); box-shadow: 0 20px 54px rgba(30, 20, 15, .26); }
+  .num { font-variant-numeric: tabular-nums; display: inline-block; }
+  small { font-size: .36em; font-stretch: 100%; font-weight: 640; margin-left: .22em; letter-spacing: .02em; }
+  svg { fill: none; stroke: var(--acento); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  #bloque { position: absolute; left: 60px; width: 960px; }
+  body.cielo #bloque, body.postal #bloque { bottom: 414px; }     /* acaba en y = 1506 */
+  body.pista #bloque { top: 180px; }
+
+  /* --- fecha: día grande con el nombre del día y el mes --- */
+  .fecha { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+  .fecha .dia { font-size: 84px; letter-spacing: -.02em; }
+  .fecha .txt { display: flex; flex-direction: column; gap: 9px; }
+  .fecha .txt b { font-weight: 700; font-size: 23px; letter-spacing: .1em; line-height: 1; }
+  .fecha .txt span { font-weight: 600; font-size: 23px; letter-spacing: .1em; line-height: 1; color: var(--suave); }
+
+  /* --- título en una línea (postal y pista) --- */
+  .titulo { display: flex; align-items: center; white-space: nowrap; }
+  .titulo .triangulo { height: 58px; margin-right: 20px; }
+  .titulo .nieve { height: 84px; margin-left: 12px; }
+  .titulo .ancha { font-size: 46px; }
+
+  /* --- los tres números grandes --- */
+  .numeros { display: flex; }
+  .numeros .celda { flex: 1 1 0; text-align: center; min-width: 0; }
+  .numeros .valor { font-size: 104px; letter-spacing: -.02em; white-space: nowrap; }
+  .numeros .et { margin-top: 12px; }
+  .prev { margin-top: 10px; font-size: 25px; font-weight: 550; line-height: 1; white-space: nowrap; }
+  .prev b { font-weight: 750; color: var(--acento); }
+
+  /* --- nieve, tiempo y viento --- */
+  .trio { display: flex; }
+  .trio .celda { flex: 1 1 0; min-width: 0; }
+  .trio .cab { display: flex; align-items: center; gap: 10px; }
+  .trio svg { width: 30px; height: 30px; flex: none; }
+  .trio .valor { font-size: 44px; margin-top: 13px; white-space: nowrap; letter-spacing: -.01em; }
+  .trio .valor small { font-size: .56em; }
+  .trio .sub { font-size: 26px; font-weight: 550; margin-top: 10px; line-height: 1.12; color: var(--suave); white-space: nowrap; }
+
+  .zonas { display: flex; align-items: center; justify-content: space-between; gap: 26px; }
+  .zonas .nombres { font-size: 27px; font-weight: 650; line-height: 1.22; text-align: right; text-wrap: balance; }
+
+  /* ============ CIELO ============ */
+  #cab { position: absolute; left: 60px; top: 190px; width: 960px; height: 400px; text-shadow: 0 2px 14px rgba(30, 20, 15, .35); }
+  #logo { position: absolute; left: 0; top: 0; width: 360px; }
+  #temporada { position: absolute; right: 0; top: 4px; text-align: right; }
+  #temporada .ancha { font-size: 34px; margin-top: 10px; color: #f8f4ee; }
+  #temporada .et { color: #f3ece4; font-size: 20px; }
+  .mascara { position: absolute; overflow: hidden; }
+  body.cielo #tit { display: inline-block; font-size: 134px; letter-spacing: -.01em; white-space: nowrap; }
+  body.cielo #cab .nieve { position: absolute; left: -10px; top: 238px; height: 162px; filter: drop-shadow(0 2px 10px rgba(30, 20, 15, .35)); }
+  body.cielo #cab .fecha { position: absolute; right: 0; top: 260px; gap: 20px; }
+  body.cielo #cab .fecha .dia { font-size: 128px; }
+  body.cielo #cab .fecha .txt { gap: 12px; }
+  body.cielo #cab .fecha .txt b, body.cielo #cab .fecha .txt span { font-size: 27px; color: #f8f4ee; }
+  body.cielo .numeros { gap: 16px; }
+  body.cielo .numeros .celda { border-radius: 30px; padding: 24px 12px 22px; box-shadow: 0 16px 40px rgba(30, 20, 15, .26); }
+  body.cielo .numeros .celda:nth-child(1) { background: #f2dea2; color: #3a2b24; }
+  body.cielo .numeros .celda:nth-child(2) { background: #f8f4ee; color: #3a2b24; }
+  body.cielo .numeros .celda:nth-child(3) { background: #5a4238; color: #f8f4ee; }
+  body.cielo .numeros .celda .et { color: inherit; }
+  body.cielo .numeros .prev b { color: inherit; }
+  body.cielo .zonas { margin-top: 16px; border-radius: 26px; padding: 18px 28px; min-height: 68px; }
+  body.cielo .trio { margin-top: 16px; gap: 16px; }
+  body.cielo .trio .celda { border-radius: 26px; padding: 20px 14px 20px 24px; }
+
+  /* ============ POSTAL ============ */
+  body.postal #bloque { padding: 34px 44px 20px; border-radius: 40px; }
+  body.postal .arriba { display: flex; justify-content: space-between; align-items: center; }
+  body.postal .numeros { margin-top: 24px; padding: 26px 0 24px; border-top: 1.5px solid var(--linea); }
+  body.postal .numeros .celda + .celda { border-left: 1.5px solid var(--linea); }
+  body.postal .numeros .celda:nth-child(1) .valor { color: var(--acento); }
+  .tabla .fila { display: flex; align-items: center; justify-content: space-between; gap: 30px; border-top: 1.5px solid var(--linea); padding: 14px 0; min-height: 63px; }
+  .tabla .fila .val { font-size: 31px; font-weight: 650; line-height: 1.18; text-align: right; text-wrap: balance; }
+  .tabla .fila .val i { font-style: normal; font-weight: 500; color: var(--suave); }
+  .tabla .fila .cab { display: flex; align-items: center; gap: 14px; }
+  .tabla svg { width: 31px; height: 31px; flex: none; }
+
+  /* ============ PISTA ============ */
+  body.pista #bloque { padding: 22px 34px 6px; border-radius: 36px; }
+  body.pista .arriba { display: flex; justify-content: space-between; align-items: center; }
+  body.pista .fecha .dia { font-size: 74px; }
+  body.pista .fecha .txt b, body.pista .fecha .txt span { font-size: 21px; }
+  body.pista .numeros { margin-top: 14px; padding: 20px 0 18px; border-top: 1.5px solid var(--linea); }
+  body.pista .numeros .valor { font-size: 94px; }
+  body.pista .numeros .celda + .celda, body.pista .trio .celda + .celda { border-left: 1.5px solid var(--linea); }
+  body.pista .numeros .celda:nth-child(1) .valor { color: var(--acento); }
+  body.pista .trio { padding: 18px 0; border-top: 1.5px solid var(--linea); }
+  body.pista .celda { flex: 0 0 33.3333%; }              /* las rayas de las dos filas, alineadas */
+  body.pista .trio .celda { padding: 0 10px 0 26px; }
+  body.pista .trio .celda:first-child { padding-left: 4px; }
+  body.pista .zonas { border-top: 1.5px solid var(--linea); padding: 14px 4px; min-height: 60px; }
+
+  /* Aviso de nieve nueva */
+  #nueva { position: absolute; height: 58px; border-radius: 29px; display: none; align-items: center; gap: 13px; padding: 0 28px 0 20px;
+           background: #f2dea2; color: #3a2b24; box-shadow: 0 12px 30px rgba(30, 20, 15, .30); white-space: nowrap; }
+  #nueva svg { width: 30px; height: 30px; stroke: #3a2b24; }
+  #nueva span { font-size: 21px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+  body.claro #nueva { background: #4b362d; color: #f6e6b4; }
+  body.claro #nueva svg { stroke: #f6e6b4; }
+
+  /* Botón de reserva: de y = 1526 a 1636 */
+  #cta { position: absolute; left: 60px; top: 1526px; width: 960px; height: 110px; border-radius: 55px; background: var(--boton); color: var(--botonTexto);
+         display: flex; align-items: center; gap: 24px; padding: 0 42px; overflow: hidden; box-shadow: 0 16px 40px rgba(30, 20, 15, .32); }
+  #cta svg { width: 48px; height: 48px; flex: none; stroke: var(--botonTexto); }
+  #cta .t1 { font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 720; font-size: 32px; line-height: 1; }
+  #cta .t2 { font-size: 25px; font-weight: 500; line-height: 1; margin-top: 11px; white-space: nowrap; }
+  #cta .t2 b { font-weight: 800; letter-spacing: .05em; }
+  #brillo { position: absolute; top: 0; left: 0; width: 160px; height: 110px; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .5), transparent); }
+  body.claro #brillo { opacity: .35; }
+</style>
+</head>
+<body>
+  <img id="bg" alt="">
+  <div id="tinte"></div>
+  <canvas id="nieveAtras" width="1080" height="1920"></canvas>
+  <div id="capa"></div>
+  <canvas id="nieveDelante" width="1080" height="1920"></canvas>
+
+<script>
+const D = window.DATOS || {};
+const NEVAR = !!window.NEVAR;
+const { plantilla: PLANTILLA = 'cielo', tema: TEMA = 'oscuro' } = window.DISENO || {};
+document.body.classList.add(PLANTILLA, TEMA);
+if (NEVAR) document.body.classList.add('nevando');
+
+// ---------- utilidades ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, t0, dur) => clamp((t - t0) / dur);
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const easeBack = p => { const c = 1.1; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const capa = document.getElementById('capa');
+function el(padre, clase, contenido, id) {              // el contenido que viene del parte entra siempre como texto
+  const e = document.createElement('div');
+  if (clase) e.className = clase;
+  if (id) e.id = id;
+  if (contenido != null) e.textContent = contenido;
+  padre.appendChild(e);
+  return e;
+}
+function imagen(padre, nombre) {                          // en el tema claro, la versión en marrón
+  const i = new Image();
+  i.className = nombre; i.src = `assets/${nombre}${TEMA === 'claro' && PLANTILLA !== 'cielo' ? '-marron' : ''}.png`;
+  padre.appendChild(i);
+  return i;
+}
+function icono(padre, clave) { padre.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24">${ICON[clave]}</svg>`); return padre.lastElementChild; }
+// Todos los números de un texto, contando desde 0 (respeta el signo, la coma y el resto del texto)
+function contar(texto, p) {
+  if (p >= 1) return texto;
+  return texto.replace(/(^|[^\d])(-?)(\d+(?:,\d+)?)/g, (_, antes, signo, m) => {
+    const dec = (m.split(',')[1] || '').length;
+    const s = (parseFloat(m.replace(',', '.')) * p).toFixed(dec).replace('.', ',');
+    return antes + (/^0(,0+)?$/.test(s) ? '' : signo) + s;
+  });
+}
+
+// ---------- animaciones: cada pieza apunta la suya y render(t) las recorre ----------
+const ANIM = [];
+const anima = f => ANIM.push(f);
+function subir(e, t0, dur = .6, dy = 24, dx = 0) {
+  anima(t => { const k = easeOut(prog(t, t0, dur)); e.style.opacity = k; e.style.transform = k >= 1 ? 'none' : `translate(${dx * (1 - k)}px, ${dy * (1 - k)}px)`; });
+}
+function contador(e, texto, t0, dur = .95) { anima(t => { e.textContent = contar(texto, easeOut(prog(t, t0, dur))); }); }
+
+// ---------- iconos ----------
+const ICON = {
+  espesor: '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.5 3.8 12 6.2l2.5-2.4M9.5 20.2 12 17.8l2.5 2.4M3.4 10.6l3.3-.9-.9-3.3M20.6 13.4l-3.3.9.9 3.3M3.4 13.4l3.3.9-.9 3.3M20.6 10.6l-3.3-.9.9-3.3"/>',
+  viento: '<path d="M3 8.5h10.5a2.75 2.75 0 1 0-2.75-2.75M3 12.5h15a3 3 0 1 1-3 3M3 16.5h7"/>',
+  zonas: '<path d="M2.5 19.5 9 7.5l4 7 2.2-3.6 6.3 8.6z"/><path d="m7 11.3 2 1.4 2-1.5"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  solnube: '<path d="M9.5 3.2v1.6M4.3 5.3l1.1 1.1M2.6 10.4h1.6M14.6 5.3l-1.1 1.1"/><path d="M6.4 11.6a3.4 3.4 0 0 1 6.3-2.4"/><path d="M8.5 20h9a3.5 3.5 0 0 0 .2-7 4.6 4.6 0 0 0-8.8.9A3.1 3.1 0 0 0 8.5 20z"/>',
+  nube: '<path d="M7 19h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1A3.5 3.5 0 0 0 7 19z"/>',
+  nieve: '<path d="M7 15h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1A3.5 3.5 0 0 0 7 15z"/><path d="M8 18.5v.01M12 18.5v.01M16 18.5v.01M10 21.5v.01M14 21.5v.01" stroke-width="2.6"/>',
+  lluvia: '<path d="M7 15h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1A3.5 3.5 0 0 0 7 15z"/><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/>',
+  niebla: '<path d="M7 12.5h10.5a4 4 0 0 0 .3-8 5.5 5.5 0 0 0-10.6 1"/><path d="M3 15.5h18M5 18.5h14M8 21.5h8"/>'
+};
+function iconoCielo(txt) {
+  const c = (txt || '').toLowerCase();
+  return /niev|nev/.test(c) ? 'nieve' : /lluv|chubas|tormen/.test(c) ? 'lluvia'
+    : /niebla|bruma|neblin/.test(c) ? 'niebla' : /parcial|interval|poco nub|claros/.test(c) ? 'solnube'
+    : /nub|cubiert/.test(c) ? 'nube' : /despej|solead/.test(c) ? 'sol' : 'solnube';
+}
+
+// ---------- textos ----------
+const MES = { ENE: 'ENERO', FEB: 'FEBRERO', MAR: 'MARZO', ABR: 'ABRIL', MAY: 'MAYO', JUN: 'JUNIO', JUL: 'JULIO', AGO: 'AGOSTO', SEP: 'SEPTIEMBRE', OCT: 'OCTUBRE', NOV: 'NOVIEMBRE', DIC: 'DICIEMBRE' };
+const hay = v => v != null && String(v).trim() && !/^[-—]+$/.test(String(v).trim());
+const temperatura = hay(D.temperatura) ? D.temperatura.replace(/°C a /, '° a ').replace(/°C$/, '°') : '—';
+const espesor = hay(D.espesor) ? D.espesor : '—', vientoTxt = hay(D.viento) ? D.viento : '—';
+const visibilidad = hay(D.visibilidad) ? 'Visibilidad ' + D.visibilidad.toLowerCase() : '';
+const zonasTxt = hay(D.zonas) ? D.zonas : '—';
+const cmNuevos = (D.nieveNueva || '').replace(/\s+desde\b.*$/i, '').trim();      // "+10-20 cm desde ayer" -> "+10-20 cm"
+
+// ---------- piezas ----------
+function fecha(padre, t0) {
+  const f = el(padre, 'fecha');
+  const n = el(f, 'dia ancha', D.dia), x = el(f, 'txt');
+  x.innerHTML = '<b></b><span></span>';
+  x.children[0].textContent = D.diaSemana; x.children[1].textContent = MES[D.mes] || D.mes;
+  subir(n, t0, .6, 26); subir(x, t0 + .12, .6, 0, 20);
+  return f;
+}
+function titulo(padre, t0) {
+  const f = el(padre, 'titulo');
+  if (PLANTILLA === 'pista') subir(imagen(f, 'triangulo'), t0 - .06, .6, 22);
+  const a = el(f, 'ancha', 'PARTE DE'), b = imagen(f, 'nieve');
+  subir(a, t0, .6, 22);
+  anima(t => { const k = easeInOut(prog(t, t0 + .15, .75)); b.style.clipPath = `inset(-10% ${100 - 104 * k}% -10% -4%)`; });
+  return f;
+}
+function numeros(padre, t0) {
+  const f = el(padre, 'numeros');
+  const una = v => String(v) === '1';
+  [[una(D.pistas) ? 'Pista abierta' : 'Pistas abiertas', D.pistas, D.pistasPrevistas], ['Km esquiables', D.km],
+   [una(D.remontes) ? 'Remonte' : 'Remontes', D.remontes]].forEach(([et, v, prev], i) => {
+    const c = el(f, 'celda'), val = el(c, 'valor ancha'), n = document.createElement('span');
+    n.className = 'num'; n.textContent = v; val.appendChild(n);
+    const e = el(c, 'et', et), ti = t0 + i * .13;
+    contador(n, String(v), ti + .08, 1.0);
+    if (PLANTILLA === 'cielo') subir(c, ti, .6, 46); else { subir(val, ti, .55, 26); subir(e, ti + .08, .55, 14); }
+    if (prev) { const p = el(c, 'prev'); p.innerHTML = 'Previsión: <b></b>'; p.lastChild.textContent = prev; subir(p, ti + .75, .5, 10); }
+  });
+  return f;
+}
+const TRIO = [
+  ['Nieve', 'espesor', espesor, espesor === '—' ? '' : 'cm', D.calidadNieve],
+  ['Tiempo', iconoCielo(D.estadoCielo), temperatura, '', D.estadoCielo],
+  ['Viento', 'viento', vientoTxt, vientoTxt === '—' ? '' : 'km/h', visibilidad]
+];
+function trio(padre, t0) {
+  const f = el(padre, 'trio');
+  TRIO.forEach(([et, ic, v, u, sub], i) => {
+    const c = el(f, 'celda' + (PLANTILLA === 'cielo' ? ' panel' : '')), cab = el(c, 'cab'), ti = t0 + i * .13;
+    icono(cab, ic); el(cab, 'et', et);
+    const val = el(c, 'valor ancha'), n = document.createElement('span');
+    n.className = 'num'; n.textContent = v; val.appendChild(n);
+    if (u) val.insertAdjacentHTML('beforeend', `<small>${u}</small>`);
+    const s = el(c, 'sub', hay(sub) ? sub : ' ');
+    contador(n, v, ti + .08, .9);
+    if (PLANTILLA === 'cielo') subir(c, ti, .6, 40); else { subir(cab, ti, .5, 12); subir(val, ti + .06, .5, 20); subir(s, ti + .14, .5, 14); }
+  });
+  return f;
+}
+function zonas(padre, t0) {
+  const f = el(padre, 'zonas' + (PLANTILLA === 'cielo' ? ' panel' : ''));
+  const a = el(f, 'et', 'Zonas abiertas'), b = el(f, 'nombres', zonasTxt);
+  if (PLANTILLA === 'cielo') subir(f, t0, .6, 36); else { subir(a, t0, .5, 10); subir(b, t0 + .08, .5, 0, 24); }
+  return f;
+}
+function tabla(padre, t0) {
+  const f = el(padre, 'tabla');
+  const une = (a, b) => [a, hay(b) ? ` · ${b}` : ''];
+  [['Nieve', 'espesor', ...une(espesor === '—' ? '—' : espesor + ' cm', D.calidadNieve)],
+   ['Tiempo', iconoCielo(D.estadoCielo), ...une(temperatura, D.estadoCielo)],
+   ['Viento', 'viento', ...une(vientoTxt === '—' ? '—' : vientoTxt + ' km/h', visibilidad)],
+   ['Zonas', 'zonas', zonasTxt, '']].forEach(([et, ic, v, sub], i) => {
+    const r = el(f, 'fila'), cab = el(r, 'cab'), ti = t0 + i * .13;
+    icono(cab, ic); el(cab, 'et', et);
+    const val = el(r, 'val');
+    val.innerHTML = '<span></span><i></i>'; val.children[1].textContent = sub;
+    if (et === 'Zonas') val.children[0].textContent = v; else contador(val.children[0], v, ti + .05, .9);
+    subir(cab, ti, .5, 12); subir(val, ti + .06, .5, 0, 26);
+  });
+  return f;
+}
+
+// ---------- montaje de cada plantilla ----------
+// Ritmo: 0,5 s de vídeo limpio, primeros números hacia 1,1 s, todo legible hacia 2,3 s y el botón justo después.
+let bloque, cab;
+if (PLANTILLA !== 'pista') {                              // en la pista el logo ya va en la chaqueta y en el título
+  cab = el(capa, '', null, 'cab');
+  const logo = new Image(); logo.id = 'logo'; logo.src = 'assets/logo.png'; cab.appendChild(logo); subir(logo, .5, .6, 0, -24);
+  const tem = el(cab, '', null, 'temporada'); el(tem, 'et', 'Temporada'); el(tem, 'ancha', D.temporada); subir(tem, .6, .6, 0, 24);
+}
+if (PLANTILLA === 'cielo') {
+  const m = el(cab, 'mascara'); m.style.cssText = 'left:-4px; top:112px; height:122px; width:970px';
+  const tit = el(m, 'ancha', 'PARTE DE', 'tit');
+  anima(t => { tit.style.transform = `translateY(${128 * (1 - easeOut(prog(t, .62, .7)))}px)`; });
+  const ni = imagen(cab, 'nieve');
+  anima(t => { const k = easeInOut(prog(t, .82, .8)); ni.style.clipPath = `inset(-10% ${100 - 104 * k}% -10% -4%)`; });
+  fecha(cab, .95);
+  bloque = el(capa, '', null, 'bloque');
+  numeros(bloque, .95); zonas(bloque, 1.45); trio(bloque, 1.55);
+} else {
+  bloque = el(capa, 'panel', null, 'bloque');
+  const signo = PLANTILLA === 'postal' ? 1 : -1;
+  anima(t => { const k = easeOut(prog(t, .5, .75)); bloque.style.opacity = k; bloque.style.transform = k >= 1 ? 'none' : `translateY(${signo * 70 * (1 - k)}px)`; });
+  const arriba = el(bloque, 'arriba');
+  titulo(arriba, .62); fecha(arriba, .74);
+  numeros(bloque, .88);
+  if (PLANTILLA === 'postal') tabla(bloque, 1.28);
+  else { trio(bloque, 1.28); zonas(bloque, 1.62); }
+}
+
+// Aviso de nieve nueva: si el espesor ha subido enseña los centímetros; si no, solo cuando está nevando
+let nueva = null;
+if (cmNuevos || NEVAR) {
+  nueva = el(capa, '', null, 'nueva'); nueva.style.display = 'flex';
+  const ic = icono(nueva, 'espesor');
+  nueva.appendChild(document.createElement('span')).textContent = cmNuevos ? `${cmNuevos} de nieve nueva` : 'Nieve nueva en Sierra Nevada';
+  anima(t => {
+    const k = easeOut(prog(t, 2.3, .7));
+    nueva.style.opacity = k; nueva.style.transform = k >= 1 ? 'none' : `translateY(${20 * (1 - k)}px)`;
+    ic.style.transform = `rotate(${-120 * (1 - k) + 8 * Math.sin(Math.max(0, t - 3.2) * 1.6)}deg)`;
+  });
+}
+
+const cta = el(capa, '', null, 'cta');
+cta.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.5z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" stroke-width="2.6"/></svg>' +
+  '<div><div class="t1">RESERVA TU CLASE</div><div class="t2">Responde <b>CLASES</b> a esta story y te mandamos horarios y precios</div></div><div id="brillo"></div>';
+const brillo = document.getElementById('brillo');
+let pulso = 0;
+anima(t => {
+  const p = prog(t, 2.35, .7), k = easeBack(p), tp = t - 3.8;
+  pulso = tp > 0 ? .011 * Math.sin(tp * 4.0) * Math.min(1, tp * 2) : 0;
+  cta.style.opacity = clamp(p * 2.5);
+  cta.style.transform = `translateY(${90 * (1 - k)}px) scale(${1 + pulso})`;
+  const ciclo = ((t - 3.6) % 3.4 + 3.4) % 3.4;
+  brillo.style.transform = `translateX(${t < 3.6 ? -220 : -220 + ciclo / .95 * 1380}px) skewX(-18deg)`;
+});
+
+// ---------- ajuste de tamaños (una vez, con los valores finales) ----------
+function cabe(e, ancho, minimo, estrechar = true) {      // primero letra más estrecha y luego más pequeña
+  if (estrechar) for (const a of [112, 100, 90]) { if (e.scrollWidth <= ancho) return; e.style.fontStretch = a + '%'; }
+  let s = parseFloat(getComputedStyle(e).fontSize);
+  while (e.scrollWidth > ancho && s > minimo) e.style.fontSize = (s -= 1) + 'px';
+}
+function ajustar() {
+  const tit = document.getElementById('tit');
+  if (tit) tit.style.fontSize = 134 * 964 / tit.scrollWidth + 'px';
+  // los tres números grandes, siempre del mismo tamaño
+  const vs = [...document.querySelectorAll('.numeros .valor')];
+  const cabeTodo = () => vs.every(v => { const c = v.parentElement, p = getComputedStyle(c); return v.scrollWidth <= c.clientWidth - parseFloat(p.paddingLeft) - parseFloat(p.paddingRight) - 40; });
+  for (const v of vs) v.style.display = 'inline-block';
+  for (const a of [125, 112, 100]) { vs.forEach(v => v.style.fontStretch = a + '%'); if (cabeTodo()) break; }
+  let s = parseFloat(getComputedStyle(vs[0]).fontSize);
+  while (!cabeTodo() && s > 56) { s -= 2; vs.forEach(v => v.style.fontSize = s + 'px'); }
+  document.querySelectorAll('.trio .celda').forEach(c => {
+    const p = getComputedStyle(c), w = c.clientWidth - parseFloat(p.paddingLeft) - parseFloat(p.paddingRight);
+    const sub = c.querySelector('.sub');
+    cabe(c.querySelector('.valor'), w, 26); cabe(sub, w, 22, false);
+    if (sub.scrollWidth > w) { sub.style.whiteSpace = 'normal'; sub.style.fontSize = '21px'; }
+  });
+  // ancho fijo de cada número para que nada baile mientras cuentan
+  document.querySelectorAll('.num').forEach(n => { n.style.minWidth = Math.ceil(n.getBoundingClientRect().width) + 'px'; });
+  // textos de varias líneas: como mucho dos
+  document.querySelectorAll('.zonas .nombres, .tabla .val').forEach(z => {
+    let k = parseFloat(getComputedStyle(z).fontSize);
+    while (z.offsetHeight > k * 2.6 && k > 18) z.style.fontSize = (k -= 1) + 'px';
+  });
+  const r = bloque.getBoundingClientRect();
+  if (nueva) {
+    if (PLANTILLA === 'pista') { nueva.style.top = r.bottom + 20 + 'px'; nueva.style.left = '60px'; }
+    else { nueva.style.top = r.top - (NEVAR ? 96 : 78) + 'px'; nueva.style.left = '60px'; }
+  }
+  prepararNieve(r);
+}
+
+// ---------- nieve (partículas deterministas) ----------
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+function crearCopos(n, seed, rmin, rmax, vmin, vmax, amin) {
+  const r = rng(seed), arr = [];
+  for (let k = 0; k < n; k++) {
+    const z = r();
+    arr.push({ x: r() * 1180 - 50, y: r() * 2000, z, rad: rmin + (rmax - rmin) * z, v: vmin + (vmax - vmin) * z,
+               amp: 10 + r() * 30, w: .4 + r() * .9, ph: r() * 6.28, a: amin + (1 - amin) * (.4 + .6 * r()) });
+  }
+  return arr;
+}
+const coposLejos = crearCopos(240, 7, 1.0, 2.4, 45, 95, .45);
+const coposMedio = crearCopos(100, 31, 2.8, 5.0, 85, 150, .55);
+const coposCerca = crearCopos(10, 99, 11, 18, 190, 260, .3);
+const NIEVE_DESDE = 3.0;
+const brisa = t => -9 * t + 16 * Math.sin(t * .45) + 6 * Math.sin(t * 1.3);
+function posicion(f, t) {
+  const y = ((f.y + f.v * t) % 2000) - 40;
+  const x = f.x + (f.amp + 15) * Math.sin(t * (f.w * .6) + f.ph) + brisa(t) * (.6 + .6 * f.z);
+  return [((x % 1180) + 1180) % 1180 - 50, y];
+}
+function copo(g, x, y, r, a, suave) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(255,255,255,${a})`);
+  gr.addColorStop(suave ? .2 : .55, `rgba(255,255,255,${a * (suave ? .55 : .9)})`);
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+}
+function capaCopos(g, copos, t, tipo, fuerza = 1) {
+  for (const f of copos) {
+    const a = f.a * fuerza * easeInOut(clamp((t - NIEVE_DESDE - (f.ph / 6.2832) * 2.2) / .8));   // la nevada va cogiendo intensidad
+    if (a <= .01) continue;
+    const [x, y] = posicion(f, t), fr = f.rad * (.8 + .2 * Math.sin(t * 2.3 + f.ph * 3));
+    if (tipo === 'lejos') { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(x, y, fr, 0, 6.2832); g.fill(); }
+    else copo(g, x, y, fr * (tipo === 'medio' ? 1.7 : 1.6), a, tipo === 'cerca');
+  }
+}
+// La nieve se va acumulando sobre el borde de arriba del bloque de datos
+let BORDES = [];
+function prepararNieve(r) {
+  if (!NEVAR) return;
+  const cajas = PLANTILLA === 'cielo' ? [...document.querySelectorAll('.numeros .celda')].map(c => c.getBoundingClientRect()) : [r];
+  BORDES = cajas.map((c, k) => {
+    const azar = rng(1270 + 97 * k), x0 = c.left, x1 = c.right, ancho = x1 - x0, mont = [], gotas = [];
+    const nm = Math.max(3, Math.round(ancho / 105)), ng = Math.max(2, Math.round(ancho / 150));
+    for (let j = 0; j < nm; j++) mont.push({ x: x0 + 40 + azar() * (ancho - 80), w: 34 + azar() * 80, h: .12 + azar() * .3 });
+    for (let j = 0; j < ng; j++) gotas.push({ x: x0 + 50 + azar() * (ancho - 100), w: 7 + azar() * 9, l: .3 + azar() * .5 });
+    const brillos = []; for (let j = 0; j < Math.round(ancho / 34); j++) brillos.push({ x: x0 + 40 + azar() * (ancho - 80), ph: azar() * 6.28, sp: 1.5 + azar() * 2.5, off: azar() });
+    return { x0, x1, y: c.top, rad: PLANTILLA === 'cielo' ? 30 : 36, alto: PLANTILLA === 'cielo' ? 20 : 25, sd: 1.3 + k, mont, gotas, brillos };
+  });
+}
+function canto(b, x) {                                   // sigue la curva de las esquinas
+  const d = x < b.x0 + b.rad ? b.x0 + b.rad - x : x > b.x1 - b.rad ? x - (b.x1 - b.rad) : 0;
+  return b.y + b.rad - Math.sqrt(Math.max(0, b.rad * b.rad - d * d));
+}
+function altoNieve(b, x, H) {
+  const dEsq = Math.min(x - b.x0, b.x1 - x);
+  if (dEsq <= 2) return 0;
+  const e = clamp((dEsq - 2) / (b.rad + 30)), sd = b.sd;
+  let n = .55 + .14 * Math.sin(x * .017 + sd) + .08 * Math.sin(x * .047 + sd * 2.3) + .04 * Math.sin(x * .13 + sd * 3.1);
+  for (const m of b.mont) n += m.h * Math.exp(-(((x - m.x) / m.w) ** 2));
+  return H * e * e * (3 - 2 * e) * n;
+}
+function pintarCapa(g, b, t) {
+  const e = clamp((t - NIEVE_DESDE - .4) / 9.5), H = b.alto * (1 - Math.pow(1 - e, 1.7));     // engorda cada vez más despacio
+  if (H < .4) return;
+  const pts = [];
+  for (let x = b.x0; x <= b.x1; x += 4) pts.push([x, canto(b, x), altoNieve(b, x, H)]);
+  g.save();
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  for (const [x, c, h] of pts) g.lineTo(x, c + .5 - h);
+  for (let k = pts.length - 1; k >= 0; k--) {
+    const [x, c, h] = pts[k];
+    let cuelga = Math.min(h * .35, 2 + H * .1);
+    for (const d of b.gotas) cuelga += h > 3 ? H * d.l * Math.exp(-(((x - d.x) / d.w) ** 2)) : 0;
+    g.lineTo(x, c + cuelga);
+  }
+  g.closePath();
+  const gr = g.createLinearGradient(0, b.y - H * 1.3, 0, b.y + H * .7);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(.6, '#f4f7fb'); gr.addColorStop(1, '#cfd9e6');
+  g.shadowColor = 'rgba(35, 24, 18, .34)'; g.shadowBlur = 12; g.shadowOffsetY = 5;
+  g.fillStyle = gr; g.fill(); g.restore();
+  for (const s of b.brillos) {
+    const h = altoNieve(b, s.x, H), a = Math.max(0, Math.sin(t * s.sp + s.ph)) ** 6 * clamp(H / 8);
+    if (a < .05 || h < 4) continue;
+    g.save(); g.fillStyle = `rgba(255,255,255,${a})`; g.shadowColor = `rgba(255,255,255,${a})`; g.shadowBlur = 7;
+    g.beginPath(); g.arc(s.x, canto(b, s.x) - h + 2.5 + s.off * Math.min(5, h * .4), 1.7, 0, 6.2832); g.fill(); g.restore();
+  }
+}
+const gAtras = document.getElementById('nieveAtras').getContext('2d'), gDelante = document.getElementById('nieveDelante').getContext('2d');
+function pintarNieve(t) {
+  if (!NEVAR) return;
+  gAtras.clearRect(0, 0, 1080, 1920); gDelante.clearRect(0, 0, 1080, 1920);
+  if (t < NIEVE_DESDE) return;
+  capaCopos(gAtras, coposLejos, t, 'lejos'); capaCopos(gAtras, coposMedio, t, 'medio', .8);
+  for (const b of BORDES) pintarCapa(gDelante, b, t);
+  capaCopos(gDelante, coposCerca, t, 'cerca');
+}
+
+function render(t) { for (const f of ANIM) f(t); pintarNieve(t); }
+window.render = render;
+window.ponerFondo = src => new Promise(res => { const im = document.getElementById('bg'); im.onload = () => im.decode().then(res, res); im.onerror = res; im.src = src; });
+window.listo = document.fonts.load("640 100px 'Archivo'").then(() => document.fonts.load("600 30px 'Inter'")).then(() => document.fonts.ready)
+  .then(() => Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode().catch(() => {}))))
+  .then(() => { render(99); ajustar(); render(0); return true; });
+</script>
+</body>
+</html>
