@@ -38,21 +38,19 @@
   /* Cabecera */
   #cab { top: 294px; height: 476px; }
   #logo { left: 40px; top: 34px; width: 351px; }
-  #tempEt { right: 44px; top: 42px; font-size: 14px; }
-  #temporada { right: 44px; top: 66px; font-size: 30px; }
+  /* Temporada: abajo a la derecha, en la misma línea que "nieve." */
+  #tempEt { right: 49px; top: 397px; font-size: 14px; }
+  #temporada { right: 49px; top: 416px; font-size: 30px; }
   #kicker { left: 44px; top: 160px; display: flex; align-items: center; gap: 22px; font-size: 16px; color: #efe9e3; }
   #kicker i { display: block; height: 1.5px; width: 52px; background: #efe9e3; transform-origin: left; }
   #titMask { left: 40px; top: 196px; height: 132px; overflow: hidden; }
   #titulo { font-size: 128px; letter-spacing: -.005em; color: #f4f1ec; }
   #nieve { left: 34px; top: 306px; height: 150px; }
-  /* Fecha: número y mes al mismo tamaño y, debajo, día de la semana y año ocupando el mismo ancho.
-     Acaba donde acaba "PARTE DE" y se apoya en la misma línea que "nieve." */
-  #fecha { right: 47px; top: 318px; }
-  #diaMask { height: 92px; overflow: hidden; }
-  #dia { font-size: 100px; letter-spacing: -.01em; padding-top: 1px; }
-  #semana { display: flex; align-items: center; margin-top: 11px; padding: 0 4px 0 6px; font-size: 22px; line-height: 1; letter-spacing: .2em; }
-  #semana i { flex: 1; height: 1.5px; margin: 0 15px 0 10px; background: #efe9e3; transform-origin: left; }
-  #semana span:last-child { margin-right: -.2em; }
+  /* Fecha: arriba, a la altura del logo, y acaba donde acaba "PARTE DE". Número y mes al mismo tamaño; debajo, el día de la semana */
+  #fecha { right: 48px; top: 25px; text-align: right; }
+  #diaMask { height: 84px; overflow: hidden; }
+  #dia { font-size: 91px; letter-spacing: -.01em; }
+  #semana { font-size: 22px; line-height: 1; letter-spacing: .2em; margin: 5px -1px 0 0; }
 
   /* Datos */
   #datos { top: 798px; height: 692px; }
@@ -108,7 +106,7 @@
     <img id="nieve" class="abs" src="assets/nieve.png" alt="">
     <div id="fecha" class="abs">
       <div id="diaMask"><div id="dia" class="ancha"></div></div>
-      <div id="semana" class="espaciado gris"><span></span><i></i><span></span></div>
+      <div id="semana" class="espaciado gris"></div>
     </div>
   </div>
 
@@ -228,16 +226,15 @@ if (NEVAR) {
   document.getElementById('nuevaTxt').textContent = cm ? `${cm} de nieve nueva en Sierra Nevada` : 'Nieve nueva en Sierra Nevada';
 }
 document.getElementById('dia').textContent = `${D.diaDosCifras} ${D.mes}`;
-document.querySelector('#semana span').textContent = D.diaSemana;
-document.querySelector('#semana span:last-child').textContent = `20${D.anio}`;
+document.getElementById('semana').textContent = D.diaSemana;
 
 // Ajustes de ancho (una vez, con el valor final)
-const ANCHO_FECHA = 446;
+const ANCHO_FECHA = 440;
 function ajustar() {
   const tit = document.getElementById('titulo');
   tit.style.fontSize = (128 * 876 / tit.scrollWidth) + 'px';
-  const dia = document.getElementById('dia');               // los meses anchos (20 MAR) no se acercan a "nieve."
-  if (dia.scrollWidth > ANCHO_FECHA) dia.style.fontSize = (100 * ANCHO_FECHA / dia.scrollWidth) + 'px';
+  const dia = document.getElementById('dia');               // los meses anchos (20 MAR) no se acercan al logo
+  if (dia.scrollWidth > ANCHO_FECHA) dia.style.fontSize = (91 * ANCHO_FECHA / dia.scrollWidth) + 'px';
   celdas.forEach(o => {
     const num = o.el.querySelector('.num'), val = o.el.querySelector('.valor');
     num.textContent = o.c.v;
@@ -430,17 +427,16 @@ function render(seg) {
   const pc = prog(t, 1.0, .75), ec = easeOut(pc);
   $('cab').style.opacity = ec; $('cab').style.transform = `translateY(${70 * (1 - ec)}px) scale(${.97 + .03 * ec})`;
   entrar($('logo'), prog(t, 1.35, .6), 0, -24);
-  entrar($('tempEt'), prog(t, 1.45, .6), 0, 24);
-  entrar($('temporada'), prog(t, 1.55, .6), 0, 24);
+  $('dia').style.transform = `translateY(${100 * (1 - easeOut(prog(t, 1.45, .7)))}px)`;
+  entrar($('semana'), prog(t, 1.7, .6), 14);
   const pk = easeOut(prog(t, 1.6, .7));
   $('kicker').style.opacity = pk; $('kicker').querySelector('i').style.transform = `scaleX(${pk})`;
   $('titulo').style.transform = `translateY(${135 * (1 - easeOut(prog(t, 1.75, .7)))}px)`;
   const pn = easeInOut(prog(t, 2.1, .9));
   $('nieve').style.clipPath = `inset(0 ${100 - 100 * pn}% 0 0)`;
   $('nieve').style.opacity = clamp(pn * 3);
-  $('dia').style.transform = `translateY(${100 * (1 - easeOut(prog(t, 2.25, .7)))}px)`;
-  entrar($('semana'), prog(t, 2.5, .6), 14);
-  $('semana').querySelector('i').style.transform = `scaleX(${easeOut(prog(t, 2.6, .7))})`;
+  entrar($('tempEt'), prog(t, 2.4, .6), 0, 24);
+  entrar($('temporada'), prog(t, 2.5, .6), 0, 24);
 
   const t2 = t + 1.2;       // los datos entran casi a la vez que la cabecera, sin esperar a que termine
   // Tarjeta de datos

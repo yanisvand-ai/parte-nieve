@@ -41,11 +41,11 @@ RECETAS = {
         "tiempo": [(0, 0), (11.2, 11.2)], "suave": .6,
         "encuadre": [(0, .5, 0, 1), (2, .5, 0, 1), (4, .48, .025, .95), (6, .54, .076, .90), (8, .45, .10, .85), (9.5, .52, .115, .82), (11.2, .46, .137, .80)],
     },
-    # Barrido de Borreguiles al Veleta: el encuadre sigue el horizonte para que las cumbres queden siempre encima del título
+    # El observatorio, a cámara muy lenta y siempre encima del título. "sigue": dónde está en el primer fotograma; con
+    # "sigue", el encuadre dice en qué parte de la imagen queda (a lo ancho y a lo alto) y cuánto se ve
     "panoramica": {
-        "tiempo": [(0, 1.95), (13, 14.95)], "suave": .6,
-        "encuadre": [(0, .5, .335, .64), (1, .5, .306, .64), (2, .5, .282, .64), (3, .5, .268, .64), (4, .5, .271, .64), (5, .5, .260, .65), (6, .5, .224, .67),
-                     (7, .5, .181, .69), (8, .5, .146, .71), (9, .48, .122, .74), (10, .45, .099, .77), (11, .43, .086, .80), (12, .53, .098, .80), (13, .60, .130, .80)],
+        "tiempo": [(0, .70), (13, 3.20)], "lenta": "flujo", "sigue": (.133, .419), "nitidez": .6,
+        "encuadre": [(0, .24, .112, .47), (13, .80, .112, .47)],
     },
     # Chaqueta blanca: desde que empieza el primer giro, a cámara lenta, con la estación encima del título
     "chaqueta-blanca": {
@@ -118,13 +118,31 @@ def normales(origen, w, h, fuente):
         yield act, 0, 0, 1
 
 
-def con_flujo(origen, w, h, fuente):
-    """Cámara lenta con gente: calcula cómo se mueve cada punto entre dos fotogramas y dibuja los de en medio."""
+def seguir(origen, w, h, fuente, punto):
+    """Por dónde va un punto del paisaje en cada momento, en píxeles del original. Al encuadrar respecto a él, el pulso desaparece."""
+    n0, modelo, x, y, donde = int(fuente[0]), None, punto[0] * w, punto[1] * h, []
+    for f in leer(origen, w, h, n0, int(np.ceil(fuente[-1])) + 1):
+        g = cv2.cvtColor(f, cv2.COLOR_RGB2GRAY)
+        if modelo is None:
+            x0, y0 = int(x) - 150, int(y) - 80
+            modelo, dx, dy = g[y0:y0 + 160, x0:x0 + 300], x - x0, y - y0
+        else:
+            x0, y0 = max(int(x - dx) - 50, 0), max(int(y - dy) - 50, 0)
+            r = cv2.matchTemplate(g[y0:y0 + 260, x0:x0 + 400], modelo, cv2.TM_CCOEFF_NORMED)
+            j, i = np.unravel_index(r.argmax(), r.shape)
+            fino = lambda v: 0 if len(v) < 3 else .5 * (v[0] - v[2]) / (v[0] - 2 * v[1] + v[2])     # el máximo, entre píxel y píxel
+            x, y = x0 + i + fino(r[j, i - 1:i + 2]) + dx, y0 + j + fino(r[j - 1:j + 2, i]) + dy
+        donde.append((x, y))
+    t = np.arange(len(donde)) + n0
+    return np.interp(fuente, t, [q[0] for q in donde]), np.interp(fuente, t, [q[1] for q in donde])
+
+
+def con_flujo(origen, w, h, fuente, xs, ys, alto):
+    """Cámara lenta con gente: calcula cómo se mueve cada punto entre dos fotogramas y dibuja los de en medio (solo la zona que se va a ver)."""
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-    malla = np.stack(np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32)), -1)
     origenes, k = leer(origen, w, h, int(fuente[0]), int(np.ceil(fuente[-1])) + 1), int(fuente[0])
     a, b, flujos = next(origenes), next(origenes), None
-    gris = lambda im: cv2.cvtColor(cv2.resize(im, (w // 2, h // 2), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
+    gris = lambda im: cv2.cvtColor(cv2.resize(im, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
     for u in fuente:
         while k < int(u):
             a, b, k, flujos = b, next(origenes, b), k + 1, None
@@ -133,19 +151,26 @@ def con_flujo(origen, w, h, fuente):
             yield a, 0, 0, 1
             continue
         if flujos is None:
-            ga, gb = gris(a), gris(b)
+            juntos = fuente.astype(int) == k                                    # los momentos que salen de esta pareja de fotogramas
+            izq, arr = (int(max(v[juntos].min() - 64, 0)) // 2 * 2 for v in (xs, ys))
+            der = int(min((xs + alto * ANCHO / ALTO)[juntos].max() + 64, w)) // 2 * 2
+            aba = int(min((ys + alto)[juntos].max() + 64, h)) // 2 * 2
+            za, zb = a[arr:aba, izq:der], b[arr:aba, izq:der]
+            ah, an = za.shape[:2]
+            malla = np.stack(np.meshgrid(np.arange(an, dtype=np.float32), np.arange(ah, dtype=np.float32)), -1)
+            ga, gb = gris(za), gris(zb)
             ida, vuelta = dis.calc(ga, gb, None), dis.calc(gb, ga, None)
             # donde la ida y la vuelta no cuadran (un bastón rápido) no se mezclan los dos fotogramas: saldría doble
-            chica = malla[:h // 2, :w // 2]
+            chica = malla[:ah // 2, :an // 2]
             error = np.linalg.norm(ida + cv2.remap(vuelta, chica + ida, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE), axis=2)
             error = cv2.dilate(np.clip((error - 1) / 1.5, 0, 1), np.ones((9, 9), np.uint8))
-            duda = cv2.resize(cv2.GaussianBlur(error, (0, 0), 4), (w, h), interpolation=cv2.INTER_LINEAR)
-            flujos = [cv2.resize(x, (w, h), interpolation=cv2.INTER_LINEAR) * 2 for x in (ida, vuelta)]
+            duda = cv2.resize(cv2.GaussianBlur(error, (0, 0), 4), (an, ah), interpolation=cv2.INTER_LINEAR)
+            flujos = [cv2.resize(x, (an, ah), interpolation=cv2.INTER_LINEAR) * 2 for x in (ida, vuelta)]
         ab, ba = flujos
-        ia = cv2.remap(a, malla + (-(1 - f) * f * ab + f * f * ba), None, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-        ib = cv2.remap(b, malla + ((1 - f) ** 2 * ab - f * (1 - f) * ba), None, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        ia = cv2.remap(za, malla + (-(1 - f) * f * ab + f * f * ba), None, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        ib = cv2.remap(zb, malla + ((1 - f) ** 2 * ab - f * (1 - f) * ba), None, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         peso = f + duda * (round(f) - f)
-        yield cv2.blendLinear(ia, ib, 1 - peso, peso), 0, 0, 1
+        yield cv2.blendLinear(ia, ib, 1 - peso, peso), izq, arr, 1
 
 
 def movimiento(a, b):
@@ -266,7 +291,11 @@ def preparar(nombre, origen, salida=None):
     cx, arriba, alto = (curva(enc[:, [0, i]], ts, r.get("suave", .35)) for i in (1, 2, 3))
     alto = alto * h
     ancho = alto * ANCHO / ALTO
-    xs, ys = np.clip(cx * w - ancho / 2, 0, w - ancho), arriba * h
+    if "sigue" in r:                                                            # cx y arriba: en qué parte de la imagen queda ese punto
+        px, py = seguir(origen, w, h, fuente, r["sigue"])
+        xs, ys = np.clip(px - cx * ancho, 0, w - ancho), py - arriba * alto
+    else:
+        xs, ys = np.clip(cx * w - ancho / 2, 0, w - ancho), arriba * h
     modo = r.get("lenta")
     if modo == "fija":
         margen = 40
@@ -274,16 +303,19 @@ def preparar(nombre, origen, salida=None):
                 int(min((xs + ancho).max() + margen, w)), int(min((ys + alto).max() + margen, h)))
         fotogramas = camara_fija(origen, w, h, fps, fuente, caja, r["nitido"], r.get("detalle", ()))
     else:
-        fotogramas = (con_flujo if modo == "flujo" else normales)(origen, w, h, fuente)
+        fotogramas = con_flujo(origen, w, h, fuente, xs, ys, alto) if modo == "flujo" else normales(origen, w, h, fuente)
     salida = Path(salida or AQUI / "fondos" / f"{nombre}.mp4")
     salida.parent.mkdir(parents=True, exist_ok=True)
     cod = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{ANCHO}x{ALTO}", "-r", str(FPS),
                             "-i", "-", "-vf", f"scale=out_color_matrix=bt709:out_range=tv:{FINO},format=yuv420p", "-an", "-map_metadata", "-1",
-                            "-c:v", "libx265", "-preset", "medium", "-crf", "16" if modo == "fija" else "23", "-tag:v", "hvc1", "-x265-params", "log-level=error:keyint=600:vbv-maxrate=9000:vbv-bufsize=14000",
+                            "-c:v", "libx265", "-preset", "medium", "-crf", "16" if modo == "fija" else "19" if "nitidez" in r else "23", "-tag:v", "hvc1", "-x265-params", "log-level=error:keyint=600:vbv-maxrate=9000:vbv-bufsize=14000",
                             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                             "-movflags", "+faststart", str(salida)], stdin=subprocess.PIPE)
     for i, (img, ox, oy, k) in enumerate(fotogramas):
-        cod.stdin.write(recortar(img, (xs[i] - ox) * k, (ys[i] - oy) * k, alto[i] * k).tobytes())
+        f = recortar(img, (xs[i] - ox) * k, (ys[i] - oy) * k, alto[i] * k)
+        if "nitidez" in r:
+            f = cv2.addWeighted(f, 1 + r["nitidez"], cv2.GaussianBlur(f, (0, 0), 1.6), -r["nitidez"], 0)
+        cod.stdin.write(f.tobytes())
     cod.stdin.close()
     cod.wait()
     print(f"{salida.name}: {n / FPS:.1f} s, {salida.stat().st_size / 1e6:.1f} MB")

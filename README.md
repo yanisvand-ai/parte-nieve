@@ -116,7 +116,7 @@ El diseño es siempre el mismo (`plantilla/video/story_video.html`) y lo que cam
 |---|---|
 | `veleta` | la cumbre del Veleta a cámara muy lenta, por encima del título |
 | `borreguiles` | Nacho bajando y la estación de Borreguiles al fondo |
-| `panoramica` | barrido de Borreguiles al Veleta |
+| `panoramica` | el observatorio, a cámara muy lenta, por encima del título |
 | `chaqueta-blanca` | los primeros giros, a cámara lenta |
 | `nacho` | Nacho con los brazos en alto y arrancando (el primer vídeo que se usó) |
 
