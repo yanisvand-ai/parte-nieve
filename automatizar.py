@@ -15,8 +15,9 @@ Qué se publica cada día (una sola story por tipo y día, apuntada en publicado
     - Estación ABIERTA OFICIALMENTE: el parte ("DD/MM/AAAA hoy"), con los datos reales del bloque "Hoy".
       La previsión de primera hora no basta: si la apertura se retrasa, se espera a que abra.
       Vídeo animado si config "video" es true; si no, o si algo del vídeo falla, la imagen de siempre.
-    - Estación cerrada (la previsión del día o el bloque "Hoy" dicen 0 pistas, sin hablar de retraso),
-      en plena temporada y con "publicar_cierre": true: la story de CIERRE ("DD/MM/AAAA cierre").
+    - Estación CERRADA OFICIALMENTE (el bloque "Hoy" marca "Cerrada" o el aviso dice que la estación está
+      cerrada), a partir de las 9:10, en plena temporada y con "publicar_cierre": true: la story de CIERRE
+      ("DD/MM/AAAA cierre"). Una previsión con 0 pistas no basta: puede estar a medio rellenar.
     - Con "vigilar_cierre_hasta": "HH:MM", si después de publicar el parte el bloque "Hoy" pasa a
       cerrado antes de esa hora, se publica también la story de cierre (una vez).
 
@@ -53,6 +54,10 @@ GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
+# Frases con las que la estación dice que hoy no abre. Que esté cerrado un remonte o una pista no cuenta.
+AVISO_CERRADA = re.compile(
+    r"estaci[oó]n (?:de esqu[ií] |de sierra nevada )?(?:(?:permanece|permanecer[aá]|est[aá]|estar[aá]|sigue|seguir[aá]"
+    r"|queda|quedar[aá]) cerrada|cerrada|no abre|no abrir[aá])|remontes y pistas cerrados", re.I)
 CONFIRMAR_COMPLETO_MIN = 1 # con el parte casi completo (80 % de las pistas previstas o más), 1 min sin cambios y se publica
 CONFIRMAR_APERTURA_MIN = 3 # con menos, el número de pistas tiene que llevar 3 min sin cambiar (el parte se sube por partes)...
 TOPE_APERTURA_MIN = 12     # ...y ser al menos la mitad de las previstas; a los 12 min de ver la apertura se publica lo que haya
@@ -150,6 +155,11 @@ def pistas_previstas_hoy(texto, fecha):
     return None
 
 
+def dice_cerrada(aviso):
+    """El aviso dice que la estación no abre hoy (y no que abre más tarde)."""
+    return bool(AVISO_CERRADA.search(aviso)) and not re.search(r"retras|cerrad[ao]s? hasta las", aviso, re.I)
+
+
 def estado_hoy(texto, cfg, esperar_completo=True):
     """Qué toca publicar ahora con el JSON de Sierra Nevada. Devuelve (tipo, d, mensaje), con tipo
     "parte", "cierre" o None (seguir esperando o no publicar nada).
@@ -185,15 +195,23 @@ def estado_hoy(texto, cfg, esperar_completo=True):
     if not real_hoy and not prev_hoy:
         return None, None, "Todavía no está el parte de hoy."
     if real_hoy:
-        # "Hoy" ya es de hoy pero sin pistas: cierre, salvo que el aviso hable de abrir más tarde
-        if re.search(r"retras|apertura|abrir", real["avisoHoy"], re.I):
-            return None, None, f"Estación aún sin abrir. Aviso: {real['avisoHoy']}"
+        # "Hoy" ya es de hoy pero sin pistas: solo es cierre si lo dice la estación
+        aviso, d = real["avisoHoy"], real
+        cerrada = dice_cerrada(aviso)
+        if not cerrada and re.search(r"retras|apertura|abrir|hasta las", aviso, re.I):
+            return None, None, f"Estación aún sin abrir. Aviso: {aviso}"
         # El estado oficial manda: el 22/12 marcaba "Cerrada" con un remonte suelto aún a True
-        cerrada, d = real["remontes"] == "0" or real["estadoEstacion"].lower() == "cerrada", real
+        cerrada = cerrada or real["estadoEstacion"].lower() == "cerrada"
     else:
-        if re.search(r"retras", prev["avisoPrevision"], re.I):
-            return None, None, f"Apertura retrasada, se espera a que abra. Aviso: {prev['avisoPrevision']}"
-        cerrada, d = not prev["hayPistas"], prev
+        aviso, d = prev["avisoPrevision"], prev
+        if re.search(r"retras", aviso, re.I):
+            return None, None, f"Apertura retrasada, se espera a que abra. Aviso: {aviso}"
+        # 0 pistas en la previsión no quiere decir cerrada: el 26/12/2026 salió así a las 8:06, a medio rellenar
+        # ("Previsión de apertura para el dia 26..."), se publicó un cierre falso y la estación abrió con 15 pistas
+        cerrada = not prev["hayPistas"] and dice_cerrada(aviso)
+    if not cerrada and not d["hayPistas"]:
+        return None, None, ("El parte sale con 0 pistas, pero la estación no dice que esté cerrada. "
+                            f"Se espera. Aviso: {aviso}")
     if not cerrada:
         return None, None, (f"Previsión de hoy: {prev['pistas']} pistas. "
                             "Se espera a que la estación abra oficialmente para publicar.")
@@ -232,6 +250,9 @@ def revisar():
     if tipo is None:
         _visto.clear()
         return False, None, motivo
+    if tipo == "cierre" and ahora() < hora_apertura():
+        _visto.clear()  # los 10 minutos de confirmación cuentan desde la hora de apertura
+        return False, None, f"{motivo} No se publica el cierre antes de confirmarlo a partir de las {hora_apertura():%H:%M}."
     # Se vuelve a mirar unos minutos después antes de publicar: el parte se sube por partes
     clave = (tipo, d["clave"], d["pistas"])  # si cambia el número de pistas, se vuelve a contar
     for k in [k for k in _visto if k != clave]:
