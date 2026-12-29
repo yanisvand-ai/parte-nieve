@@ -35,10 +35,11 @@ def explica_causa(aviso):
 
 def limpiar(aviso):
     """Quita espacios dobles y frases que no van en la caja (aforo, esquí de montaña, la previsión
-    de apertura de otro día...)."""
+    de apertura de otro día, no salirse de las pistas balizadas, felicitaciones...)."""
     # Sierra Nevada a veces no deja espacio tras el punto ("...remontes).Devoluciones..."); las webs no se parten
     frases = [f.strip() for f in re.split(r"(?<=\.)\s*(?=[A-ZÁÉÍÓÚÑ¿¡])", " ".join((aviso or "").split())) if f.strip()]
-    fuera = ("aforo", "esqui de montana", "forfait", "venta", "prevision de apertura", "devolucion", "mirlo")
+    fuera = ("aforo", "esqui de montana", "forfait", "venta", "prevision de apertura", "devolucion", "mirlo",
+             "balizad", "les desea", "felices", "feliz")
     frases = [f for f in frases if not any(x in _plano(f) for x in fuera)]
     texto = " ".join(frases).strip()
     if texto and not texto.endswith("."):
