@@ -23,9 +23,9 @@
   canvas { position: absolute; inset: 0; width: 1080px; height: 1920px; pointer-events: none; }
 
   .tarjeta { position: absolute; left: 60px; width: 960px; border-radius: 30px;
-             background: rgba(84, 64, 54, .54);
+             background: rgba(90, 64, 50, .57);   /* igual de transparente con cualquier vídeo, pero siempre tirando a marrón */
              text-shadow: 0 1px 6px rgba(30, 20, 15, .35);
-             -webkit-backdrop-filter: blur(7px) saturate(1.05); backdrop-filter: blur(7px) saturate(1.05);
+             backdrop-filter: blur(7px) sepia(.2) saturate(.65) brightness(.87);
              border: 1.5px solid rgba(242, 222, 162, .22);
              box-shadow: 0 24px 60px rgba(30, 20, 15, .28); overflow: hidden; }
   .abs { position: absolute; white-space: nowrap; }
@@ -38,19 +38,19 @@
   /* Cabecera */
   #cab { top: 294px; height: 476px; }
   #logo { left: 40px; top: 34px; width: 351px; }
-  /* Temporada: abajo a la derecha, en la misma línea que "nieve." */
-  #tempEt { right: 49px; top: 397px; font-size: 14px; }
-  #temporada { right: 49px; top: 416px; font-size: 30px; }
+  #tempEt { right: 44px; top: 42px; font-size: 14px; }
+  #temporada { right: 44px; top: 66px; font-size: 30px; }
   #kicker { left: 44px; top: 160px; display: flex; align-items: center; gap: 22px; font-size: 16px; color: #efe9e3; }
   #kicker i { display: block; height: 1.5px; width: 52px; background: #efe9e3; transform-origin: left; }
   #titMask { left: 40px; top: 196px; height: 132px; overflow: hidden; }
   #titulo { font-size: 128px; letter-spacing: -.005em; color: #f4f1ec; }
   #nieve { left: 34px; top: 306px; height: 150px; }
-  /* Fecha: arriba, a la altura del logo, y acaba donde acaba "PARTE DE". Número y mes al mismo tamaño; debajo, el día de la semana */
-  #fecha { right: 48px; top: 25px; text-align: right; }
-  #diaMask { height: 84px; overflow: hidden; }
-  #dia { font-size: 91px; letter-spacing: -.01em; }
-  #semana { font-size: 22px; line-height: 1; letter-spacing: .2em; margin: 5px -1px 0 0; }
+  /* Fecha: el número y, a su lado, el día de la semana sobre el mes. Las dos líneas juntas miden lo mismo que el número;
+     todo acaba donde acaba "PARTE DE" y se apoya en la misma línea que "nieve.". La posición exacta la pone colocarFecha() */
+  #diaMask { left: 0; top: 330px; width: 957px; height: 114px; overflow: hidden; }
+  #dia, #semana, #mes { position: absolute; letter-spacing: -.01em; white-space: nowrap; }
+  #dia { font-size: 139.4px; }
+  #semana, #mes { font-size: 59.7px; }
 
   /* Datos */
   #datos { top: 798px; height: 692px; }
@@ -104,10 +104,9 @@
     <div id="kicker" class="abs espaciado"><i></i><span>Parte diario · Sierra Nevada</span></div>
     <div id="titMask" class="abs"><div id="titulo" class="ancha">PARTE DE</div></div>
     <img id="nieve" class="abs" src="assets/nieve.png" alt="">
-    <div id="fecha" class="abs">
-      <div id="diaMask"><div id="dia" class="ancha"></div></div>
-      <div id="semana" class="espaciado gris"></div>
-    </div>
+    <div id="diaMask" class="abs"><div id="dia" class="ancha"></div></div>
+    <div id="semana" class="ancha"></div>
+    <div id="mes" class="ancha"></div>
   </div>
 
   <div id="datos" class="tarjeta"></div>
@@ -225,16 +224,33 @@ if (NEVAR) {
   const cm = (D.nieveNueva || '').replace(/\s+desde\b.*$/i, '').trim();   // "+10-20 cm desde ayer" -> "+10-20 cm"
   document.getElementById('nuevaTxt').textContent = cm ? `${cm} de nieve nueva en Sierra Nevada` : 'Nieve nueva en Sierra Nevada';
 }
-document.getElementById('dia').textContent = `${D.diaDosCifras} ${D.mes}`;
-document.getElementById('semana').textContent = D.diaSemana;
+document.getElementById('dia').textContent = D.diaDosCifras;
+document.getElementById('semana').textContent = D.diaSemana.slice(0, 3);
+document.getElementById('mes').textContent = D.mes === D.diaSemana.slice(0, 3) ? 'MZO' : D.mes;   // martes de marzo: que no salga MAR dos veces
+
+// Coloca un texto de la fecha por su tinta (no por su caja): línea base y borde izquierdo o derecho, en píxeles de la tarjeta
+function colocar(id, { base, izq, der }) {
+  const el = document.getElementById(id), fs = parseFloat(getComputedStyle(el).fontSize), cv = document.createElement('canvas').getContext('2d');
+  cv.font = `600 ${fs}px Archivo`; cv.fontStretch = 'ultra-expanded'; cv.letterSpacing = `${-.01 * fs}px`;
+  const m = cv.measureText(el.textContent), a = m.fontBoundingBoxAscent, b = m.fontBoundingBoxDescent;
+  const x0 = -m.actualBoundingBoxLeft, x1 = m.actualBoundingBoxRight, x = izq !== undefined ? izq - x0 : der - x1;
+  el.style.left = x + 'px'; el.style.top = (base - (el.offsetHeight - (a + b)) / 2 - a) + 'px';
+  return { x0: x + x0, x1: x + x1 };
+}
+function colocarFecha() {
+  const DER = 905.5, BASE = 438.5, ALTO = 98, HUECO = 14, LINEA = (ALTO - HUECO) / 2;
+  const ancho = id => { const r = colocar(id, { base: 0, izq: 0 }); return r.x1 - r.x0; };
+  const izq = DER - Math.max(ancho('semana'), ancho('mes'));
+  colocar('semana', { base: BASE - LINEA - HUECO, izq });
+  colocar('mes', { base: BASE, izq });
+  colocar('dia', { base: BASE - 330, der: izq - 22 });       // está dentro de #diaMask, que empieza en 330
+}
 
 // Ajustes de ancho (una vez, con el valor final)
-const ANCHO_FECHA = 440;
 function ajustar() {
   const tit = document.getElementById('titulo');
   tit.style.fontSize = (128 * 876 / tit.scrollWidth) + 'px';
-  const dia = document.getElementById('dia');               // los meses anchos (20 MAR) no se acercan al logo
-  if (dia.scrollWidth > ANCHO_FECHA) dia.style.fontSize = (91 * ANCHO_FECHA / dia.scrollWidth) + 'px';
+  colocarFecha();
   celdas.forEach(o => {
     const num = o.el.querySelector('.num'), val = o.el.querySelector('.valor');
     num.textContent = o.c.v;
@@ -427,16 +443,17 @@ function render(seg) {
   const pc = prog(t, 1.0, .75), ec = easeOut(pc);
   $('cab').style.opacity = ec; $('cab').style.transform = `translateY(${70 * (1 - ec)}px) scale(${.97 + .03 * ec})`;
   entrar($('logo'), prog(t, 1.35, .6), 0, -24);
-  $('dia').style.transform = `translateY(${100 * (1 - easeOut(prog(t, 1.45, .7)))}px)`;
-  entrar($('semana'), prog(t, 1.7, .6), 14);
+  entrar($('tempEt'), prog(t, 1.45, .6), 0, 24);
+  entrar($('temporada'), prog(t, 1.55, .6), 0, 24);
   const pk = easeOut(prog(t, 1.6, .7));
   $('kicker').style.opacity = pk; $('kicker').querySelector('i').style.transform = `scaleX(${pk})`;
   $('titulo').style.transform = `translateY(${135 * (1 - easeOut(prog(t, 1.75, .7)))}px)`;
   const pn = easeInOut(prog(t, 2.1, .9));
   $('nieve').style.clipPath = `inset(0 ${100 - 100 * pn}% 0 0)`;
   $('nieve').style.opacity = clamp(pn * 3);
-  entrar($('tempEt'), prog(t, 2.4, .6), 0, 24);
-  entrar($('temporada'), prog(t, 2.5, .6), 0, 24);
+  $('dia').style.transform = `translateY(${128 * (1 - easeOut(prog(t, 2.25, .7)))}px)`;
+  entrar($('semana'), prog(t, 2.45, .6), 14);
+  entrar($('mes'), prog(t, 2.55, .6), 14);
 
   const t2 = t + 1.2;       // los datos entran casi a la vez que la cabecera, sin esperar a que termine
   // Tarjeta de datos
