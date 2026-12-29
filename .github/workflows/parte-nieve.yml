@@ -104,7 +104,7 @@ jobs:
         run: python automatizar.py comprobar
 
   # Botón de prueba: Actions > Parte de nieve a Instagram > Run workflow > accion: video-prueba.
-  # Graba la story normal, la de nieve y la de cierre con el parte real de hoy y las deja para
+  # Graba una story por cada fondo, una nevando y la de cierre con el parte real de hoy y las deja para
   # descargar en la ejecución (apartado Artifacts). No publica nada ni toca el repositorio.
   video-prueba:
     if: inputs.accion == 'video-prueba'

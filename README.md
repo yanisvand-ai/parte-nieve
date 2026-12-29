@@ -3,11 +3,11 @@
 Cada mañana de temporada, sin que nadie haga nada:
 
 1. Un "robot" gratuito de GitHub se pone en marcha de madrugada y mira cada minuto si Sierra Nevada ha subido el parte de hoy (suele salir hacia las 8:05).
-2. En cuanto está, coge los datos y rellena vuestra plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, calidad de nieve, UV, fecha y temporada). Si el espesor ha subido desde el último parte, añade abajo "Nieve nueva: +X cm" (lo calcula con `historial.json`).
+2. Cuando la estación abre, coge los datos y rellena la plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, calidad de nieve, UV y fecha). Cada día sale con un vídeo de fondo distinto. Si nieva o se espera nieve, sale nevando; y si hay nieve nueva, lo dice.
 3. Publica la story en el Instagram de la escuela.
 4. Se apunta que ese día ya está publicado, para no repetirlo.
 
-**Coste: 0 €.** Así queda con los datos reales del 4/12/2026: [`ejemplo-story.jpg`](ejemplo-story.jpg)
+**Coste: 0 €.** Así queda con los datos reales del 25/12/2026: [`ejemplo-story.jpg`](ejemplo-story.jpg)
 
 ---
 
@@ -103,22 +103,36 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 
 ### Story animada (vídeo) y opciones de `config.json`
 
-- `"video": true` publica la story animada (`plantilla/video/`). Con `false`, o si algo del vídeo falla, se publica la imagen de siempre. Nunca se publica dos veces.
+- `"video": true` publica la story animada (`plantilla/video/`). Con `false`, o si algo del vídeo falla, se publica la misma story en imagen. Y si también falla eso, la imagen clásica de fondo topo. Nunca se publica dos veces.
 - `"publicar_cierre": true` publica la story de cierre los días que la estación no abre.
 - `"vigilar_cierre_hasta": "13:00"` (por defecto `null`, apagado): después de publicar el parte, el robot sigue mirando el parte de Sierra Nevada hasta esa hora y, si la estación cierra, publica también la story de cierre (una vez).
-- **Para ver los vídeos sin publicar nada:** **Actions › Parte de nieve a Instagram › Run workflow**, elegid `video-prueba` y pulsad **Run workflow**. En unos 10 minutos, dentro de esa ejecución, en *Artifacts*, aparece `video-prueba` con la story normal, la de nieve y la de cierre hechas con el parte de hoy.
+- **Para ver los vídeos sin publicar nada:** **Actions › Parte de nieve a Instagram › Run workflow**, elegid `video-prueba` y pulsad **Run workflow**. En unos 10 minutos, dentro de esa ejecución, en *Artifacts*, aparece `video-prueba` con una story por cada fondo, una nevando y la de cierre, hechas con el parte de hoy.
+
+### Los vídeos de fondo y cómo rotan
+
+El diseño es siempre el mismo (`plantilla/video/story_video.html`) y lo que cambia cada día es el vídeo de detrás. Los vídeos están en `plantilla/video/fondos/` y apuntados en `plantilla/video/fondos.json`:
+
+| Vídeo | Qué se ve |
+|---|---|
+| `veleta` | la cumbre del Veleta a cámara muy lenta, por encima del título |
+| `borreguiles` | Nacho bajando y la estación de Borreguiles al fondo |
+| `panoramica` | el observatorio, a cámara muy lenta, por encima del título |
+| `chaqueta-blanca` | los primeros giros, a cámara lenta |
+| `nacho` | Nacho con los brazos en alto y arrancando (el primer vídeo que se usó) |
+
+- Van **en el orden de `fondos.json`**, uno por story, haga el tiempo que haga, y nunca el mismo dos stories seguidas. El que ha salido cada día queda en `historial.json` (`fondos`).
+- **Nieve cayendo:** sale sobre el vídeo que toque, sea el que sea, cuando el parte dice que está nevando o cuando la previsión oficial de ese día espera nieve en la estación (si solo dice que "no se descarta", no).
+- **Etiqueta de nieve nueva:** con los centímetros, si el espesor ha subido desde el último parte; sin cifra, si está nevando o si nevó el día anterior. Sale aunque ya haga sol.
+- **Para quitar un vídeo**, borrad su línea de `fondos.json`. **Para añadir uno**, hace falta una receta en `plantilla/video/preparar_fondo.py` (qué trozo se usa y cómo se encuadra), ejecutar ese programa con el vídeo original y añadir su línea. Uno nuevo sale en la siguiente story y luego sigue el turno.
+- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Que lo más bonito (la cumbre, la estación) quede en la parte de arriba de la imagen, que es lo que no tapan los bloques, y el esquiador en el centro. Sin zoom del móvil: quita calidad. 
 
 ---
 
 ## Para cambiar el diseño (más adelante)
 
-- El diseño está en `plantilla/original/parte-nieve-2026-12-07.png` (ya con los colores de la escuela). `plantilla/limpiar_fondo.py` le quita los huecos de los datos y genera `plantilla/assets/fondo.png`, que es lo que usa la story.
-- Si hacéis una plantilla nueva con **las cajas en el mismo sitio**, sustituid ese archivo y ejecutad:
-  ```bash
-  .venv/bin/python plantilla/limpiar_fondo.py
-  ```
-  Para comprobar cómo queda. No hace falta subir `fondo.png`: el robot lo genera solo antes de cada story.
-- Si las cajas cambian de sitio, hay que ajustar las posiciones en `plantilla/story.html` y en `plantilla/limpiar_fondo.py`. Pedídmelo con la nueva imagen.
-- Para ver cómo queda sin publicar nada: `.venv/bin/python automatizar.py probar`. El resultado se guarda en `salida/prueba.jpg`.
+- El diseño de la story está en `plantilla/video/story_video.html` y el de los días de cierre en `plantilla/video/cierre_video.html`.
+- Para ver cómo queda un fondo con datos de ejemplo, sin publicar nada: `python plantilla/video/grabar_video.py veleta` (añadid `nieve` al final para verlo nevando). Deja `prueba.mp4` en esa carpeta.
+- Nada importante en la parte de abajo de la imagen: ahí va la barra de respuesta de Instagram.
+- La imagen clásica de reserva está en `plantilla/story.html`, con el fondo de `plantilla/original/parte-nieve-2026-12-07.png`.
 
 > `guia.html` es un plan antiguo (Make + Placid + Telegram) y ya no se usa.

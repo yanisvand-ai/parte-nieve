@@ -23,9 +23,9 @@
   canvas { position: absolute; inset: 0; width: 1080px; height: 1920px; pointer-events: none; }
 
   .tarjeta { position: absolute; left: 60px; width: 960px; border-radius: 30px;
-             background: rgba(84, 64, 54, .54);
+             background: rgba(90, 64, 50, .57);   /* igual de transparente con cualquier vídeo, pero siempre tirando a marrón */
              text-shadow: 0 1px 6px rgba(30, 20, 15, .35);
-             -webkit-backdrop-filter: blur(7px) saturate(1.05); backdrop-filter: blur(7px) saturate(1.05);
+             backdrop-filter: blur(7px) sepia(.2) saturate(.65) brightness(.87);
              border: 1.5px solid rgba(242, 222, 162, .22);
              box-shadow: 0 24px 60px rgba(30, 20, 15, .28); overflow: hidden; }
   .abs { position: absolute; white-space: nowrap; }
@@ -45,9 +45,10 @@
   #titMask { left: 40px; top: 196px; height: 132px; overflow: hidden; }
   #titulo { font-size: 128px; letter-spacing: -.005em; color: #f4f1ec; }
   #nieve { left: 34px; top: 306px; height: 150px; }
-  #diaMask { right: 44px; top: 312px; height: 124px; overflow: hidden; }
-  #dia { font-size: 118px; letter-spacing: -.01em; }
-  #fecha { right: 44px; top: 438px; font-size: 16px; letter-spacing: .21em; margin-right: -.21em; }
+  /* Fecha: el número y, a su lado, el día de la semana sobre el mes. Las dos líneas juntas miden lo mismo que el número;
+     todo acaba donde acaba "PARTE DE" y se apoya en la misma línea que "nieve.". El tamaño y la posición los pone colocarFecha() */
+  #diaMask { left: 0; top: 330px; width: 957px; height: 114px; overflow: hidden; }
+  #dia, #semana, #mes { position: absolute; letter-spacing: -.01em; white-space: nowrap; }
 
   /* Datos */
   #datos { top: 798px; height: 692px; }
@@ -58,7 +59,7 @@
   .f1 .etiqueta { top: 40px; margin-left: .09em; }
   .f1 .valor { top: 82px; font-size: 62px; }
   .f1 .detalle { top: 160px; font-size: 15px; color: #efe9e3; letter-spacing: .08em; font-weight: 600; }
-  .f1 .previstas { top: 157px; font-size: 21px; letter-spacing: 0; font-weight: 500; }   /* pistas previstas para hoy */
+  .f1 .previstas { top: 155px; font-size: 25px; letter-spacing: 0; font-weight: 500; }   /* pistas previstas para hoy */
   .f1 .previstas b { font-weight: 700; color: #f2dea2; }
   #zonasFila { top: 200px; height: 92px; left: 0; width: 960px; }
   #zonasFila .etiqueta { position: absolute; left: 44px; top: 38px; }
@@ -70,12 +71,12 @@
   .f23 svg { position: absolute; right: 30px; top: 30px; width: 32px; height: 32px; fill: none; stroke: #f2dea2;
              stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* Nieve nueva (solo en la versión nevando): una etiqueta pequeña centrada */
+  /* Nieve nueva (cuando el robot manda D.avisoNieve): una etiqueta pequeña centrada. El botón baja para dejarle sitio */
   #nueva { left: 50%; width: auto; top: 1510px; height: 54px; border-radius: 27px; display: none; align-items: center; gap: 12px; padding: 0 26px 0 20px; }
   #nueva svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #f2dea2; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #nuevaTxt { color: #f2dea2; font-size: 17px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; white-space: nowrap; }
-  body.nevando #nueva { display: flex; }
-  body.nevando #cta { top: 1588px; }
+  body.con-aviso #nueva { display: flex; }
+  body.con-aviso #cta { top: 1588px; }
 
   /* Llamada a la acción */
   #cta { position: absolute; left: 60px; top: 1522px; width: 960px; height: 104px; border-radius: 52px;
@@ -102,7 +103,8 @@
     <div id="titMask" class="abs"><div id="titulo" class="ancha">PARTE DE</div></div>
     <img id="nieve" class="abs" src="assets/nieve.png" alt="">
     <div id="diaMask" class="abs"><div id="dia" class="ancha"></div></div>
-    <div id="fecha" class="abs espaciado gris"></div>
+    <div id="semana" class="ancha"></div>
+    <div id="mes" class="ancha"></div>
   </div>
 
   <div id="datos" class="tarjeta"></div>
@@ -198,7 +200,7 @@ F23.forEach((c, k) => {
   el.className = 'celda f23'; el.style.left = col * 320 + 'px'; el.style.top = (fila === 2 ? 292 : 492) + 'px';
   el.innerHTML = `<div class="etiqueta">${c.et}</div><svg viewBox="0 0 24 24">${ICON[c.ic]}</svg>` +
                  `<div class="ancha valor"><span class="num"></span>${c.u ? `<small>${c.u}</small>` : ''}</div>`;
-  datos.appendChild(el); celdas.push({ el, c, fila, i: col, maxw: 280 });
+  datos.appendChild(el); celdas.push({ el, c, fila, i: col, maxw: 264 });   // sin llegar a la línea de al lado
 });
 // líneas de la rejilla
 const lineas = [];
@@ -214,19 +216,39 @@ linea({ left: '40px', right: '40px', top: '492px', height: '1.5px' }, 'x', 2);
                                 linea({ left: lx + 'px', top: '516px', height: '152px', width: '1.5px' }, 'y', 5 + k); });
 
 document.getElementById('temporada').textContent = D.temporada;
-if (NEVAR) {
-  document.body.classList.add('nevando');
-  // si el espesor ha subido se enseñan los cm; si no, solo que está nevando
-  const cm = (D.nieveNueva || '').replace(/\s+desde\b.*$/i, '').trim();   // "+10-20 cm desde ayer" -> "+10-20 cm"
-  document.getElementById('nuevaTxt').textContent = cm ? `${cm} de nieve nueva en Sierra Nevada` : 'Nieve nueva en Sierra Nevada';
+const AVISO = D.avisoNieve || '';                          // p. ej. "+10-20 cm de nieve nueva en Sierra Nevada"; vacío si no toca
+if (AVISO) {
+  document.body.classList.add('con-aviso');
+  document.getElementById('nuevaTxt').textContent = AVISO;
 }
 document.getElementById('dia').textContent = D.diaDosCifras;
-document.getElementById('fecha').textContent = `${D.mes} ${D.anio} · ${D.diaSemana}`;
+document.getElementById('semana').textContent = D.diaSemana.slice(0, 3);
+document.getElementById('mes').textContent = D.mes === D.diaSemana.slice(0, 3) ? 'MZO' : D.mes;   // martes de marzo: que no salga MAR dos veces
+
+// Coloca un texto de la fecha por su tinta (no por su caja): alto de las mayúsculas, línea base y borde izquierdo o derecho, en píxeles de la tarjeta
+function colocar(id, { alto, base, izq, der }) {
+  const el = document.getElementById(id), fs = alto / .703, cv = document.createElement('canvas').getContext('2d');
+  el.style.fontSize = fs + 'px';
+  cv.font = `600 ${fs}px Archivo`; cv.fontStretch = 'ultra-expanded'; cv.letterSpacing = `${-.01 * fs}px`;
+  const m = cv.measureText(el.textContent), a = m.fontBoundingBoxAscent, b = m.fontBoundingBoxDescent;
+  const x0 = -m.actualBoundingBoxLeft, x1 = m.actualBoundingBoxRight, x = izq !== undefined ? izq - x0 : der - x1;
+  el.style.left = x + 'px'; el.style.top = (base - (el.offsetHeight - (a + b)) / 2 - a) + 'px';
+  return { x0: x + x0, x1: x + x1 };
+}
+function colocarFecha() {
+  const DER = 905.5, BASE = 438.5, ALTO = 92, HUECO = 13, LINEA = (ALTO - HUECO) / 2;
+  const ancho = id => { const r = colocar(id, { alto: LINEA, base: 0, izq: 0 }); return r.x1 - r.x0; };
+  const izq = DER - Math.max(ancho('semana'), ancho('mes'));
+  colocar('semana', { alto: LINEA, base: BASE - LINEA - HUECO, izq });
+  colocar('mes', { alto: LINEA, base: BASE, izq });
+  colocar('dia', { alto: ALTO, base: BASE - 330, der: izq - 21 });       // está dentro de #diaMask, que empieza en 330
+}
 
 // Ajustes de ancho (una vez, con el valor final)
 function ajustar() {
   const tit = document.getElementById('titulo');
   tit.style.fontSize = (128 * 876 / tit.scrollWidth) + 'px';
+  colocarFecha();
   celdas.forEach(o => {
     const num = o.el.querySelector('.num'), val = o.el.querySelector('.valor');
     num.textContent = o.c.v;
@@ -410,7 +432,8 @@ function entrar(el, p, dy = 40, dx = 0) {
   el.style.opacity = e;
   el.style.transform = `translate(${dx * (1 - e)}px, ${dy * (1 - e)}px)`;
 }
-function render(tReal) {
+function render(seg) {
+  const tReal = seg + 1;    // la línea de tiempo de abajo empieza a contar un segundo antes que el vídeo
   const tu = tReal - 0.5;   // 0,5 s de vídeo limpio al principio y enseguida entra el parte
   const VEL = 1.7;          // ritmo de las entradas: el parte se va completando hasta los 3 s
   const t = tu <= 1 ? tu : 1 + (tu - 1) * VEL;
@@ -427,7 +450,8 @@ function render(tReal) {
   $('nieve').style.clipPath = `inset(0 ${100 - 100 * pn}% 0 0)`;
   $('nieve').style.opacity = clamp(pn * 3);
   $('dia').style.transform = `translateY(${128 * (1 - easeOut(prog(t, 2.25, .7)))}px)`;
-  entrar($('fecha'), prog(t, 2.55, .6), 14);
+  entrar($('semana'), prog(t, 2.45, .6), 14);
+  entrar($('mes'), prog(t, 2.55, .6), 14);
 
   const t2 = t + 1.2;       // los datos entran casi a la vez que la cabecera, sin esperar a que termine
   // Tarjeta de datos
@@ -460,7 +484,7 @@ function render(tReal) {
   entrar($('zonas'), prog(t2, 3.85, .6), 0, 30);
 
   // Nieve nueva
-  if (NEVAR) {
+  if (AVISO) {
     const pnn = prog(t2, 5.2, .7), enn = easeOut(pnn);
     $('nueva').style.opacity = enn;
     $('nueva').style.transform = `translateX(-50%) translateY(${20 * (1 - enn)}px) scale(${.92 + .08 * enn})`;
@@ -470,7 +494,7 @@ function render(tReal) {
   }
 
   // Llamada a la acción
-  const pa = prog(t2, NEVAR ? 5.75 : 5.5, .8);
+  const pa = prog(t2, AVISO ? 5.75 : 5.5, .8);
   const ea = easeBack(pa);
   const tp = tu - 3.5;      // latido y brillo del botón a velocidad normal
   const pulso = tp > 0 ? .018 * Math.sin(tp * 4.2) * Math.min(1, tp * 2) : 0;

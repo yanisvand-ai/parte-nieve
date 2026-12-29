@@ -3,3 +3,4 @@ salida/*.mp4
 salida/prueba/
 plantilla/_render.html
 __pycache__/
+plantilla/video/prueba*.mp4
