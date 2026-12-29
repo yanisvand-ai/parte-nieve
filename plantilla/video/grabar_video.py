@@ -2,7 +2,7 @@
 
 Uso desde Python:
     from grabar_video import grabar_parte, foto_parte, grabar_cierre, leer_fondos
-    fondo = leer_fondos()[0]                                                  # {"nombre", "dias_grises"}
+    fondo = leer_fondos()[0]                                                  # {"nombre"}
     grabar_parte(datos: dict, nevar: bool, fondo, salida="salida/parte.mp4")  # parte del día; dura lo que el vídeo de fondo
     foto_parte(datos, nevar, fondo, salida="salida/parte.jpg")                # lo mismo en imagen
     grabar_cierre({"dia", "mes", "diaSemana", "motivo"}, salida="salida/cierre.mp4")   # estación cerrada
@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-FONDOS = AQUI / "fondos"  # un .mp4 por fondo; el orden y los días que le van a cada uno están en fondos.json
+FONDOS = AQUI / "fondos"  # un .mp4 por fondo; el orden en que salen está en fondos.json
 FPS = 30
 MAX_SEGUNDOS = 15         # la story del parte dura lo que su fondo, como mucho esto
 T_FOTO = 6.0              # segundo que se usa para la imagen: todos los datos dentro y contados
@@ -150,7 +150,7 @@ EJEMPLO = {
     "pistas": "6", "pistasPrevistas": "8", "km": "2,8", "desnivel": "115", "remontes": "8", "remontesDesglose": "2 TC - 3 TS - 3 ALF",
     "zonas": "Borreguiles, Jardín de Nieve",
     "espesor": "20-40", "temperatura": "-7°C a 1°C", "viento": "20-35", "estadoCielo": "Despejado",
-    "calidadNieve": "Polvo", "uv": "Bajo", "nieveNueva": "",
+    "calidadNieve": "Polvo", "uv": "Bajo", "avisoNieve": "",
 }
 
 if __name__ == "__main__":
@@ -162,7 +162,7 @@ if __name__ == "__main__":
                              "motivo": "Por la previsión de mal tiempo, **Sierra Nevada permanece cerrada hoy.**"},
                             AQUI / "prueba_cierre.mp4"))
     elif fondo:
-        datos = dict(EJEMPLO, estadoCielo="Nevando", nieveNueva="+10-20 cm desde ayer") if nieve else EJEMPLO
+        datos = dict(EJEMPLO, estadoCielo="Nevando", avisoNieve="+10-20 cm de nieve nueva en Sierra Nevada") if nieve else EJEMPLO
         print(grabar_parte(datos, nieve, fondo, AQUI / "prueba.mp4"))
     else:
         sys.exit(__doc__ + "\nFondos: " + ", ".join(f["nombre"] for f in leer_fondos()))

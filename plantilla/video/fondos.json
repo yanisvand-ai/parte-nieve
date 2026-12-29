@@ -1,7 +1,7 @@
 [
-  {"nombre": "veleta", "dias_grises": "evitar"},
-  {"nombre": "borreguiles", "dias_grises": "vale"},
-  {"nombre": "panoramica", "dias_grises": "evitar"},
-  {"nombre": "chaqueta-blanca", "dias_grises": "evitar"},
-  {"nombre": "nacho", "dias_grises": "ideal"}
+  {"nombre": "veleta"},
+  {"nombre": "borreguiles"},
+  {"nombre": "panoramica"},
+  {"nombre": "chaqueta-blanca"},
+  {"nombre": "nacho"}
 ]

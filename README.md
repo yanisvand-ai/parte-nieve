@@ -3,7 +3,7 @@
 Cada mañana de temporada, sin que nadie haga nada:
 
 1. Un "robot" gratuito de GitHub se pone en marcha de madrugada y mira cada minuto si Sierra Nevada ha subido el parte de hoy (suele salir hacia las 8:05).
-2. Cuando la estación abre, coge los datos y rellena la plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, calidad de nieve, UV y fecha). Cada día sale con un vídeo de fondo distinto. Si el espesor ha subido desde el último parte, añade "+X cm de nieve nueva" (lo calcula con `historial.json`).
+2. Cuando la estación abre, coge los datos y rellena la plantilla (pistas, km, desnivel, remontes, zonas, espesor, temperatura, viento, cielo, calidad de nieve, UV y fecha). Cada día sale con un vídeo de fondo distinto. Si nieva o se espera nieve, sale nevando; y si hay nieve nueva, lo dice.
 3. Publica la story en el Instagram de la escuela.
 4. Se apunta que ese día ya está publicado, para no repetirlo.
 
@@ -120,10 +120,11 @@ El diseño es siempre el mismo (`plantilla/video/story_video.html`) y lo que cam
 | `chaqueta-blanca` | los primeros giros, a cámara lenta |
 | `nacho` | Nacho con los brazos en alto y arrancando (el primer vídeo que se usó) |
 
-- Cada día sale el vídeo que lleva **más tiempo sin usarse**, y nunca el mismo dos stories seguidas. El que ha salido cada día queda en `historial.json` (`fondos`).
-- Los días de nieve, niebla o cielo cubierto van antes los que pegan con ese tiempo: `"dias_grises"` puede ser `ideal`, `vale` o `evitar`.
-- **Para quitar un vídeo**, borrad su línea de `fondos.json`. **Para añadir uno**, hace falta una receta en `plantilla/video/preparar_fondo.py` (qué trozo se usa y cómo se encuadra), ejecutar ese programa con el vídeo original y añadir su línea. Uno nuevo sale en la siguiente story.
-- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Que lo más bonito (la cumbre, la estación) quede en la parte de arriba de la imagen, que es lo que no tapan los bloques, y el esquiador en el centro. Sin zoom del móvil: quita calidad. Lo que más falta hace: días nublados y nevando.
+- Van **en el orden de `fondos.json`**, uno por story, haga el tiempo que haga, y nunca el mismo dos stories seguidas. El que ha salido cada día queda en `historial.json` (`fondos`).
+- **Nieve cayendo:** sale sobre el vídeo que toque, sea el que sea, cuando el parte dice que está nevando o cuando la previsión oficial de ese día espera nieve en la estación (si solo dice que "no se descarta", no).
+- **Etiqueta de nieve nueva:** con los centímetros, si el espesor ha subido desde el último parte; sin cifra, si está nevando o si nevó el día anterior. Sale aunque ya haga sol.
+- **Para quitar un vídeo**, borrad su línea de `fondos.json`. **Para añadir uno**, hace falta una receta en `plantilla/video/preparar_fondo.py` (qué trozo se usa y cómo se encuadra), ejecutar ese programa con el vídeo original y añadir su línea. Uno nuevo sale en la siguiente story y luego sigue el turno.
+- **Cómo grabarlos:** en vertical, a 4K, 15 segundos y moviendo el móvil despacio. Que lo más bonito (la cumbre, la estación) quede en la parte de arriba de la imagen, que es lo que no tapan los bloques, y el esquiador en el centro. Sin zoom del móvil: quita calidad. 
 
 ---
 

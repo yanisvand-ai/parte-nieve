@@ -47,12 +47,13 @@ RAIZ = Path(__file__).resolve().parent
 URL_PARTE = "https://umb.sierranevada.es/umbraco/api/parte/previsiones?culture=es"
 PUBLICADOS = RAIZ / "publicados.txt"
 NOTA = RAIZ / "nota.txt"
-HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado (nieve nueva), avisos de la estación y fondos usados
+HISTORIAL = RAIZ / "historial.json"  # espesor de cada día publicado (nieve nueva), avisos de la estación, fondos usados y días nevando
 VIDEO = RAIZ / "plantilla" / "video"  # plantillas animadas y grabar_video.py
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MADRID = ZoneInfo("Europe/Madrid")
 GRAPH = "https://graph.facebook.com/" + os.environ.get("GRAPH_VERSION", "v23.0")
 TAMANOS = {"story": (1080, 1920), "post": (1080, 1350)}
+COTA_BORREGUILES = 2700    # metros: con la cota de nieve por debajo, lo que cae en las pistas es nieve
 DIAS_TEMPORADA = 10        # la story de cierre solo sale si ha habido un parte publicado en los últimos 10 días
 CONFIRMAR_CIERRE_MIN = 10  # el cierre tiene que seguir ahí 10 min después de verlo antes de publicarlo
 # Frases con las que la estación dice que hoy no abre. Que esté cerrado un remonte o una pista no cuenta.
@@ -337,7 +338,7 @@ def leer_todo_historial():
 
 
 def leer_historial():
-    """Espesor de cada día publicado: {"AAAA-MM-DD": [min, max]} (sin las secciones "avisos" y "fondos")."""
+    """Espesor de cada día publicado: {"AAAA-MM-DD": [min, max]} (sin las secciones "avisos", "fondos" y "nevando")."""
     return {k: v for k, v in leer_todo_historial().items() if k[:1].isdigit()}
 
 
@@ -383,6 +384,8 @@ def guardar_historial(d):
         historial.setdefault("avisos", {})[dia_aviso] = d.get("avisoHoy", "")
     except ValueError:
         pass
+    if nevando(d):  # mañana la story avisa de nieve nueva aunque el espesor oficial no cambie (ver aviso_nieve)
+        historial.setdefault("nevando", {})[fecha_parte(d).isoformat()] = d["estadoCielo"]
     if d.get("fondo"):  # para que mañana toque otro (ver elegir_fondo)
         historial.setdefault("fondos", {})[fecha_parte(d).isoformat()] = d["fondo"]
     HISTORIAL.write_text(json.dumps(historial, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -422,26 +425,51 @@ def datos_plantilla(d):
     datos["diaDosCifras"] = d["dia"].zfill(2)
     datos["temporada"] = temporada(ahora())
     datos["pistasPrevistas"] = d.get("pistasPrevistas") or ""
+    datos["avisoNieve"] = aviso_nieve(d)
     return datos
 
 
+def nevando(d):
+    """El parte dice que está nevando (misma regla que el icono del cielo de la plantilla animada)."""
+    return bool(re.search(r"niev|nev", d.get("estadoCielo") or "", re.I))
+
+
+def preve_nieve(texto):
+    """La previsión oficial de hoy espera nieve en la estación. El texto es el de la AEMET ("Precipitaciones: Débiles por
+    la tarde. Cota de nieve en torno a 1800 metros."). No cuenta si solo dice que no se descarta, ni si la cota de nieve
+    queda por encima de Borreguiles (en las pistas llovería)."""
+    t = re.sub(r"sierra nevada", "", " ".join((texto or "").split()), flags=re.I)
+    m = re.search(r"precipitaci[oó]n(?:es)?\s*:\s*(.*?)(?=\s*(?:tormentas?|temperaturas?|viento|estado del cielo)\s*:|$)", t, re.I)
+    cae = nieve = False
+    for f in re.split(r"(?<=[.;])\s+", m.group(1) if m else t):
+        if not re.match(r"(?:la )?cota de (?:la )?nieve", f, re.I) and (m or re.search(r"nevad|nevar|nevisc|precipitaci.*nieve", f, re.I)):
+            no = re.search(r"no se esperan?|no se prev|no habr|sin precipitaciones|ausencia|improbable|poco probable", f, re.I)
+            quiza = re.search(r"no se descarta|posible|podr[ií]an?", f, re.I) and not re.search(r"\bprobables?\b", f, re.I)
+            cae = cae or bool(f.strip() and not no and not quiza)
+        if re.search(r"nieve|nevad|nevar|nevisc", f, re.I):
+            cotas = [int(x.replace(".", "")) for x in re.findall(r"\d\.\d{3}|\d{3,4}", f)]
+            nieve = nieve or not cotas or min(cotas) <= COTA_BORREGUILES
+    return cae and nieve
+
+
 def nieva(d):
-    """Misma regla que el icono del cielo de la plantilla animada."""
-    return bool(re.search(r"niev|nev", d.get("estadoCielo", ""), re.I))
+    """Si la story lleva la animación de nieve: está nevando o la previsión oficial de hoy espera nieve."""
+    return nevando(d) or preve_nieve(d.get("textoPrevision"))
 
 
-def dia_gris(d):
-    """Nevando, lluvia, niebla o cielo cubierto (con "poco nuboso", "intervalos" o "claros" no cuenta)."""
-    cielo = d.get("estadoCielo", "").lower()
-    if re.search(r"niev|nev|lluv|chubas|tormen|niebla|neblin|bruma", cielo):
-        return True
-    return bool(re.search(r"nub|cubiert", cielo)) and not re.search(r"poco|parcial|interval|claro", cielo)
+def aviso_nieve(d):
+    """Etiqueta de nieve nueva de la story, haga el tiempo que haga: con los cm si el espesor ha subido desde el último
+    parte; sin cifra si está nevando o nevó ayer. Vacía si no toca."""
+    cm = re.sub(r"\s+desde\b.*$", "", d.get("nieveNueva") or "").strip()  # "+10-20 cm desde ayer" -> "+10-20 cm"
+    if cm:
+        return f"{cm} de nieve nueva en Sierra Nevada"
+    ayer = (fecha_parte(d) - timedelta(days=1)).isoformat()
+    return "Nieve nueva en Sierra Nevada" if nevando(d) or ayer in leer_todo_historial().get("nevando", {}) else ""
 
 
 def elegir_fondo(d, descartados=()):
-    """Vídeo de fondo del día: el que lleva más tiempo sin salir (los nuevos, primero) y nunca el de la última story.
-    Los días grises van antes los que pegan con ese tiempo ("dias_grises" en fondos.json: ideal, vale o evitar).
-    Los días usados están en historial.json ("fondos"). Devuelve None si no hay ninguno."""
+    """Vídeo de fondo del día: van en orden (fondos.json). Sale el que lleva más tiempo sin salir, los nuevos primero, y
+    nunca el de la última story. Los usados están en historial.json ("fondos"). Devuelve None si no hay ninguno."""
     grabar_video, _ = modulos_video()
     fondos = [f for f in grabar_video.leer_fondos() if f["nombre"] not in descartados]
     hoy = fecha_parte(d).isoformat()
@@ -449,10 +477,6 @@ def elegir_fondo(d, descartados=()):
     ultima_vez = {f: dia for dia, f in usados.items()}
     ultimo = list(usados.values())[-1] if usados else None
     candidatos = [f for f in fondos if f["nombre"] != ultimo] or fondos
-    if dia_gris(d) and candidatos:
-        nota = {"ideal": 0, "vale": 1}
-        mejor = min(nota.get(f.get("dias_grises"), 2) for f in candidatos)
-        candidatos = [f for f in candidatos if nota.get(f.get("dias_grises"), 2) == mejor]
     return min(candidatos, key=lambda f: ultima_vez.get(f["nombre"], ""), default=None)
 
 
@@ -811,13 +835,15 @@ def video_prueba():
     carpeta.mkdir(parents=True, exist_ok=True)
     dc = datos_cierre(d)
     tipo, _, ahora_txt = estado_hoy(leer_json(), cfg)
-    fondos, nevando = grabar_video.leer_fondos(), dict(d, estadoCielo="Nevando", nieveNueva=d["nieveNueva"] or "+10-20 cm desde ayer")
-    del_dia, de_nieve = elegir_fondo(d), elegir_fondo(nevando)
+    con_nieve = dict(d, estadoCielo="Nevando", nieveNueva=d["nieveNueva"] or "+10-20 cm desde ayer")
+    fondos, del_dia = grabar_video.leer_fondos(), elegir_fondo(d)
     info = "\n".join([
         f"Parte usado: {d['fechaParte']} {d['horaParte']} (bloque {d['bloque']}): {d['pistas']} pistas, "
         f"{d['km']} km, {d['remontes']} remontes, cielo {d['estadoCielo']!r}",
-        f"Nieve automática hoy (regla niev|nev en el cielo): {'sí' if nieva(d) else 'no'} · nieveNueva: {d['nieveNueva']!r}",
-        f"Fondos: {', '.join(f['nombre'] for f in fondos)}. Con este parte tocaría: {del_dia and del_dia['nombre']}; nevando: {de_nieve and de_nieve['nombre']}",
+        f"Animación de nieve hoy: {'sí' if nieva(d) else 'no'} (nevando: {'sí' if nevando(d) else 'no'}; prevista: "
+        f"{'sí' if preve_nieve(d.get('textoPrevision')) else 'no'}) · etiqueta: {aviso_nieve(d)!r}",
+        f"Previsión de hoy: {' '.join((d.get('textoPrevision') or '').split())!r}",
+        f"Fondos, en orden: {', '.join(f['nombre'] for f in fondos)}. En la próxima story toca: {del_dia and del_dia['nombre']}",
         f"avisoHoy ({d['fechaHoy']}): {d['avisoHoy']!r}",
         f"avisoPrevision ({d['fechaPrevision']}): {d['avisoPrevision']!r}",
         f"Aviso usado para el cierre: {aviso_del_dia(d)!r}",
@@ -829,7 +855,7 @@ def video_prueba():
     (carpeta / "info.txt").write_text(info + "\n", encoding="utf-8")
     trabajos = [(f"parte-{x['nombre']}.mp4", lambda f, x=x: grabar_video.grabar_parte(datos_plantilla(d), nieva(d), x, f)) for x in fondos]
     trabajos += [
-        ("parte-nevando.mp4", lambda f: grabar_video.grabar_parte(datos_plantilla(nevando), True, de_nieve, f)),
+        ("parte-nevando.mp4", lambda f: grabar_video.grabar_parte(datos_plantilla(con_nieve), True, del_dia, f)),
         ("cierre.mp4", lambda f: grabar_video.grabar_cierre(dc, f)),
     ]
     for nombre, grabar in trabajos:

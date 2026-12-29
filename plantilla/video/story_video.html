@@ -46,11 +46,9 @@
   #titulo { font-size: 128px; letter-spacing: -.005em; color: #f4f1ec; }
   #nieve { left: 34px; top: 306px; height: 150px; }
   /* Fecha: el número y, a su lado, el día de la semana sobre el mes. Las dos líneas juntas miden lo mismo que el número;
-     todo acaba donde acaba "PARTE DE" y se apoya en la misma línea que "nieve.". La posición exacta la pone colocarFecha() */
+     todo acaba donde acaba "PARTE DE" y se apoya en la misma línea que "nieve.". El tamaño y la posición los pone colocarFecha() */
   #diaMask { left: 0; top: 330px; width: 957px; height: 114px; overflow: hidden; }
   #dia, #semana, #mes { position: absolute; letter-spacing: -.01em; white-space: nowrap; }
-  #dia { font-size: 139.4px; }
-  #semana, #mes { font-size: 59.7px; }
 
   /* Datos */
   #datos { top: 798px; height: 692px; }
@@ -61,7 +59,7 @@
   .f1 .etiqueta { top: 40px; margin-left: .09em; }
   .f1 .valor { top: 82px; font-size: 62px; }
   .f1 .detalle { top: 160px; font-size: 15px; color: #efe9e3; letter-spacing: .08em; font-weight: 600; }
-  .f1 .previstas { top: 157px; font-size: 21px; letter-spacing: 0; font-weight: 500; }   /* pistas previstas para hoy */
+  .f1 .previstas { top: 155px; font-size: 25px; letter-spacing: 0; font-weight: 500; }   /* pistas previstas para hoy */
   .f1 .previstas b { font-weight: 700; color: #f2dea2; }
   #zonasFila { top: 200px; height: 92px; left: 0; width: 960px; }
   #zonasFila .etiqueta { position: absolute; left: 44px; top: 38px; }
@@ -73,12 +71,12 @@
   .f23 svg { position: absolute; right: 30px; top: 30px; width: 32px; height: 32px; fill: none; stroke: #f2dea2;
              stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* Nieve nueva (solo en la versión nevando): una etiqueta pequeña centrada */
+  /* Nieve nueva (cuando el robot manda D.avisoNieve): una etiqueta pequeña centrada. El botón baja para dejarle sitio */
   #nueva { left: 50%; width: auto; top: 1510px; height: 54px; border-radius: 27px; display: none; align-items: center; gap: 12px; padding: 0 26px 0 20px; }
   #nueva svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #f2dea2; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #nuevaTxt { color: #f2dea2; font-size: 17px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; white-space: nowrap; }
-  body.nevando #nueva { display: flex; }
-  body.nevando #cta { top: 1588px; }
+  body.con-aviso #nueva { display: flex; }
+  body.con-aviso #cta { top: 1588px; }
 
   /* Llamada a la acción */
   #cta { position: absolute; left: 60px; top: 1522px; width: 960px; height: 104px; border-radius: 52px;
@@ -218,19 +216,19 @@ linea({ left: '40px', right: '40px', top: '492px', height: '1.5px' }, 'x', 2);
                                 linea({ left: lx + 'px', top: '516px', height: '152px', width: '1.5px' }, 'y', 5 + k); });
 
 document.getElementById('temporada').textContent = D.temporada;
-if (NEVAR) {
-  document.body.classList.add('nevando');
-  // si el espesor ha subido se enseñan los cm; si no, solo que está nevando
-  const cm = (D.nieveNueva || '').replace(/\s+desde\b.*$/i, '').trim();   // "+10-20 cm desde ayer" -> "+10-20 cm"
-  document.getElementById('nuevaTxt').textContent = cm ? `${cm} de nieve nueva en Sierra Nevada` : 'Nieve nueva en Sierra Nevada';
+const AVISO = D.avisoNieve || '';                          // p. ej. "+10-20 cm de nieve nueva en Sierra Nevada"; vacío si no toca
+if (AVISO) {
+  document.body.classList.add('con-aviso');
+  document.getElementById('nuevaTxt').textContent = AVISO;
 }
 document.getElementById('dia').textContent = D.diaDosCifras;
 document.getElementById('semana').textContent = D.diaSemana.slice(0, 3);
 document.getElementById('mes').textContent = D.mes === D.diaSemana.slice(0, 3) ? 'MZO' : D.mes;   // martes de marzo: que no salga MAR dos veces
 
-// Coloca un texto de la fecha por su tinta (no por su caja): línea base y borde izquierdo o derecho, en píxeles de la tarjeta
-function colocar(id, { base, izq, der }) {
-  const el = document.getElementById(id), fs = parseFloat(getComputedStyle(el).fontSize), cv = document.createElement('canvas').getContext('2d');
+// Coloca un texto de la fecha por su tinta (no por su caja): alto de las mayúsculas, línea base y borde izquierdo o derecho, en píxeles de la tarjeta
+function colocar(id, { alto, base, izq, der }) {
+  const el = document.getElementById(id), fs = alto / .703, cv = document.createElement('canvas').getContext('2d');
+  el.style.fontSize = fs + 'px';
   cv.font = `600 ${fs}px Archivo`; cv.fontStretch = 'ultra-expanded'; cv.letterSpacing = `${-.01 * fs}px`;
   const m = cv.measureText(el.textContent), a = m.fontBoundingBoxAscent, b = m.fontBoundingBoxDescent;
   const x0 = -m.actualBoundingBoxLeft, x1 = m.actualBoundingBoxRight, x = izq !== undefined ? izq - x0 : der - x1;
@@ -238,12 +236,12 @@ function colocar(id, { base, izq, der }) {
   return { x0: x + x0, x1: x + x1 };
 }
 function colocarFecha() {
-  const DER = 905.5, BASE = 438.5, ALTO = 98, HUECO = 14, LINEA = (ALTO - HUECO) / 2;
-  const ancho = id => { const r = colocar(id, { base: 0, izq: 0 }); return r.x1 - r.x0; };
+  const DER = 905.5, BASE = 438.5, ALTO = 92, HUECO = 13, LINEA = (ALTO - HUECO) / 2;
+  const ancho = id => { const r = colocar(id, { alto: LINEA, base: 0, izq: 0 }); return r.x1 - r.x0; };
   const izq = DER - Math.max(ancho('semana'), ancho('mes'));
-  colocar('semana', { base: BASE - LINEA - HUECO, izq });
-  colocar('mes', { base: BASE, izq });
-  colocar('dia', { base: BASE - 330, der: izq - 22 });       // está dentro de #diaMask, que empieza en 330
+  colocar('semana', { alto: LINEA, base: BASE - LINEA - HUECO, izq });
+  colocar('mes', { alto: LINEA, base: BASE, izq });
+  colocar('dia', { alto: ALTO, base: BASE - 330, der: izq - 21 });       // está dentro de #diaMask, que empieza en 330
 }
 
 // Ajustes de ancho (una vez, con el valor final)
@@ -486,7 +484,7 @@ function render(seg) {
   entrar($('zonas'), prog(t2, 3.85, .6), 0, 30);
 
   // Nieve nueva
-  if (NEVAR) {
+  if (AVISO) {
     const pnn = prog(t2, 5.2, .7), enn = easeOut(pnn);
     $('nueva').style.opacity = enn;
     $('nueva').style.transform = `translateX(-50%) translateY(${20 * (1 - enn)}px) scale(${.92 + .08 * enn})`;
@@ -496,7 +494,7 @@ function render(seg) {
   }
 
   // Llamada a la acción
-  const pa = prog(t2, NEVAR ? 5.75 : 5.5, .8);
+  const pa = prog(t2, AVISO ? 5.75 : 5.5, .8);
   const ea = easeBack(pa);
   const tp = tu - 3.5;      // latido y brillo del botón a velocidad normal
   const pulso = tp > 0 ? .018 * Math.sin(tp * 4.2) * Math.min(1, tp * 2) : 0;
