@@ -687,7 +687,7 @@ def alojar_video(ruta):
 def video_por_descarga(ig, ruta):
     """Instagram se descarga el vídeo de GitHub y lo procesa a su ritmo. Devuelve el id del contenedor."""
     contenedor = graph("POST", f"{ig}/media", media_type="STORIES", video_url=alojar_video(ruta))["id"]
-    esperar_contenedor(contenedor, "el vídeo", 48)  # hasta 4 min
+    esperar_contenedor(contenedor, "el vídeo", 60)  # hasta 5 min; el 30/12/2026, con Meta lento, tardaba entre 21 y 130 s
     return contenedor
 
 
