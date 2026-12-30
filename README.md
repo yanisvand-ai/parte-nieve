@@ -104,7 +104,7 @@ En el repositorio: pestaña **Actions › Parte de nieve a Instagram › Run wor
 ### Story animada (vídeo) y opciones de `config.json`
 
 - `"video": true` publica la story animada (`plantilla/video/`). Con `false`, o si algo del vídeo falla, se publica la misma story en imagen. Y si también falla eso, la imagen clásica de fondo topo. Nunca se publica dos veces.
-- **Si Instagram da error al subir el vídeo**, el robot no se rinde a la primera: a veces contesta con un error porque tarda en procesarlo, pero el vídeo le ha llegado bien. Espera hasta minuto y medio a que lo termine y, si no, lo vuelve a subir (tres intentos como mucho). Solo entonces publica la imagen.
+- **Si Instagram da error al subir el vídeo**, el robot no se rinde a la primera: cuando tarda más de unos 30 segundos en procesarlo, Instagram corta con un error aunque el vídeo esté bien. El robot lo vuelve a subir, hasta cuatro intentos (los dos últimos, solo con los primeros 12 segundos, que se procesan antes). Solo si fallan todos publica la imagen.
 - `"publicar_cierre": true` publica la story de cierre los días que la estación no abre.
 - `"vigilar_cierre_hasta": "13:00"` (por defecto `null`, apagado): después de publicar el parte, el robot sigue mirando el parte de Sierra Nevada hasta esa hora y, si la estación cierra, publica también la story de cierre (una vez).
 - **Para ver los vídeos sin publicar nada:** **Actions › Parte de nieve a Instagram › Run workflow**, elegid `video-prueba` y pulsad **Run workflow**. En unos 10 minutos, dentro de esa ejecución, en *Artifacts*, aparece `video-prueba` con una story por cada fondo, una nevando y la de cierre, hechas con el parte de hoy.

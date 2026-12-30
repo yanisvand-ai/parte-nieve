@@ -690,23 +690,36 @@ def subir_video(uri, ruta):
     print(f"Vídeo subido ({len(datos) / 1e6:.1f} MB) en {time.time() - t0:.0f} s: {respuesta}")
 
 
-def preparar_video(ig, ruta, intentos=3, minutos=10):
+def acortar_video(ruta, segundos=12):
+    """Los primeros segundos del vídeo, sin recodificarlo. A los 7 s ya han salido todos los datos."""
+    corto = Path(ruta).with_name(f"{Path(ruta).stem}-corto.mp4")
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ruta), "-t", str(segundos), "-c", "copy",
+                        "-movflags", "+faststart", str(corto)], check=True)
+        return corto
+    except Exception as e:
+        print(f"No se ha podido acortar el vídeo ({e}): se sube entero.")
+        return ruta
+
+
+def preparar_video(ig, ruta, intentos=4, minutos=10):
     """Deja el vídeo subido y procesado en Instagram, sin publicarlo todavía. Devuelve el id del contenedor.
 
-    El servidor de Meta procesa el vídeo antes de contestar a la subida y, cuando tarda demasiado (unos 35 s),
-    contesta con un error (400 ProcessingFailedError) aunque el vídeo le haya llegado y lo acabe de procesar
-    enseguida. Por eso un error al subir no se da por definitivo: se mira si Instagram termina de procesarlo y,
-    si no, se vuelve a subir de cero. Pasados unos minutos se deja: más vale la imagen a su hora que el vídeo tarde."""
+    El servidor de Meta procesa el vídeo antes de contestar a la subida y, si tarda más de unos 30 s, corta con un
+    error (400 ProcessingFailedError) aunque el vídeo esté bien. El 30/12/2026 salió la imagen por esto, y el mismo
+    vídeo entró después a la segunda, en 15 s. Por eso un error al subir no se da por definitivo: se mira un momento
+    si Instagram lo termina de todas formas y, si no, se vuelve a subir de cero. Las dos últimas veces va más corto,
+    que se procesa antes. Pasados unos minutos se deja: más vale la imagen a su hora que el vídeo tarde."""
     limite = time.time() + minutos * 60
     for n in range(1, intentos + 1):
         try:
             contenedor, uri = crear_contenedor_video(ig)
             try:
-                subir_video(uri, ruta)
-                espera = 72  # hasta 6 min
+                subir_video(uri, ruta if n <= intentos - 2 else acortar_video(ruta))
+                espera = 36  # hasta 3 min
             except ErrorInstagram as e:
                 print(f"{e}\nSe mira si Instagram termina de procesarlo de todas formas.")
-                espera = 18  # hasta 90 s
+                espera = 6  # hasta 30 s
             t0 = time.time()
             esperar_contenedor(contenedor, "el vídeo", espera)
             print(f"Vídeo procesado por Instagram: listo {time.time() - t0:.0f} s después de la subida (intento {n}).")
@@ -715,7 +728,7 @@ def preparar_video(ig, ruta, intentos=3, minutos=10):
             print(f"Intento {n} de {intentos} con el vídeo: {e}")
             if n == intentos or time.time() > limite:
                 raise
-            time.sleep(15)
+            time.sleep(10)
 
 
 def publicar_video(ig, ruta):
