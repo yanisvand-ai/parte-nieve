@@ -663,13 +663,17 @@ def publicar_imagen(ig, url_imagen, cfg, d):
     return graph("POST", f"{ig}/media_publish", creation_id=contenedor).get("id")
 
 
-def subir_video(ig, ruta):
-    """Sube el MP4 a Meta con resumable upload (no hace falta alojarlo en ninguna web).
-    Devuelve el id del contenedor de la story."""
+def crear_contenedor_video(ig):
+    """Reserva el hueco de la story en Instagram. Devuelve su id y la dirección a la que hay que subir el vídeo."""
     r = graph("POST", f"{ig}/media", media_type="STORIES", upload_type="resumable")
     contenedor, uri = r["id"], r.get("uri", "")
     if not uri.startswith("http"):
         uri = f"https://rupload.facebook.com/ig-api-upload/{GRAPH.rsplit('/', 1)[1]}/{contenedor}"
+    return contenedor, uri
+
+
+def subir_video(uri, ruta):
+    """Sube el MP4 a Meta con resumable upload (no hace falta alojarlo en ninguna web)."""
     datos = Path(ruta).read_bytes()
     req = Request(uri, data=datos, method="POST", headers={
         "Authorization": f"OAuth {os.environ['IG_ACCESS_TOKEN']}",
@@ -683,7 +687,32 @@ def subir_video(ig, ruta):
         cuerpo = getattr(e, "read", lambda: b"")().decode(errors="ignore")
         raise ErrorInstagram(f"Error al subir el vídeo: {e} {cuerpo}")
     print(f"Vídeo subido ({len(datos) / 1e6:.1f} MB): {respuesta}")
-    return contenedor
+
+
+def preparar_video(ig, ruta, intentos=3, minutos=10):
+    """Deja el vídeo subido y procesado en Instagram, sin publicarlo todavía. Devuelve el id del contenedor.
+
+    El servidor de Meta procesa el vídeo antes de contestar a la subida y, cuando tarda demasiado (unos 35 s),
+    contesta con un error (400 ProcessingFailedError) aunque el vídeo le haya llegado y lo acabe de procesar
+    enseguida. Por eso un error al subir no se da por definitivo: se mira si Instagram termina de procesarlo y,
+    si no, se vuelve a subir de cero. Pasados unos minutos se deja: más vale la imagen a su hora que el vídeo tarde."""
+    limite = time.time() + minutos * 60
+    for n in range(1, intentos + 1):
+        try:
+            contenedor, uri = crear_contenedor_video(ig)
+            try:
+                subir_video(uri, ruta)
+                espera = 72  # hasta 6 min
+            except ErrorInstagram as e:
+                print(f"{e}\nSe mira si Instagram termina de procesarlo de todas formas.")
+                espera = 18  # hasta 90 s
+            esperar_contenedor(contenedor, "el vídeo", espera)
+            return contenedor
+        except ErrorInstagram as e:
+            print(f"Intento {n} de {intentos} con el vídeo: {e}")
+            if n == intentos or time.time() > limite:
+                raise
+            time.sleep(15)
 
 
 def publicar_video(ig, ruta):
@@ -691,8 +720,7 @@ def publicar_video(ig, ruta):
     Si no se puede saber si se publicó, lo da por publicado y para: nunca dos stories."""
     contenedor, publicando = None, False
     try:
-        contenedor = subir_video(ig, ruta)
-        esperar_contenedor(contenedor, "el vídeo", 72)  # hasta 6 min
+        contenedor = preparar_video(ig, ruta)
         publicando = True
         return graph("POST", f"{ig}/media_publish", creation_id=contenedor).get("id") or contenedor
     except Exception as e:
