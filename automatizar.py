@@ -65,6 +65,7 @@ CONFIRMAR_COMPLETO_MIN = 1 # con el parte casi completo (80 % de las pistas prev
 CONFIRMAR_APERTURA_MIN = 3 # con menos, el número de pistas tiene que llevar 3 min sin cambiar (el parte se sube por partes)...
 TOPE_APERTURA_MIN = 12     # ...y ser al menos la mitad de las previstas; a los 12 min de ver la apertura se publica lo que haya
                            # (23/12/2026: 1 pista a las 9:02, 4 a las 9:08, con 8 previstas)
+RAMA_VIDEO = "video-del-dia"  # rama del repositorio de la que Instagram se descarga el vídeo de la story
 MARGEN_TRABAJO_MIN = 25    # al vigilar, se para 25 min antes de que GitHub corte el trabajo (grabar y publicar)
 T_FOTO_CIERRE = 6.2        # segundo de la story de cierre que se usa como imagen: todo dentro y el viento entero
 
@@ -623,7 +624,7 @@ def graph(metodo, ruta, **params):
         raise ErrorInstagram(f"Error de la API de Instagram en {ruta}: {e} {cuerpo}")
 
 
-def esperar_url(url, intentos=20):
+def esperar_url(url, que="La imagen", intentos=20):
     """raw.githubusercontent.com tarda unos segundos en servir un fichero recién subido."""
     for _ in range(intentos):
         try:
@@ -633,17 +634,18 @@ def esperar_url(url, intentos=20):
         except Exception:
             pass
         time.sleep(6)
-    sys.exit(f"La imagen no es accesible en {url}")
+    raise ErrorInstagram(f"{que} no es accesible en {url}")
 
 
 def esperar_contenedor(contenedor, que, intentos, cada=5):
     """Instagram procesa la imagen o el vídeo antes de dejar publicarlo."""
     for _ in range(intentos):
-        estado = graph("GET", contenedor, fields="status_code").get("status_code")
+        r = graph("GET", contenedor, fields="status_code,status")
+        estado = r.get("status_code")
         if estado == "FINISHED":
             return
         if estado in ("ERROR", "EXPIRED"):
-            raise ErrorInstagram(f"Instagram no pudo procesar {que} ({estado}).")
+            raise ErrorInstagram(f"Instagram no pudo procesar {que} ({estado}). {r.get('status', '')}")
         time.sleep(cada)
     raise ErrorInstagram(f"Instagram no terminó de procesar {que} a tiempo.")
 
@@ -664,18 +666,40 @@ def publicar_imagen(ig, url_imagen, cfg, d):
     return graph("POST", f"{ig}/media_publish", creation_id=contenedor).get("id")
 
 
-def crear_contenedor_video(ig):
-    """Reserva el hueco de la story en Instagram. Devuelve su id y la dirección a la que hay que subir el vídeo."""
+def alojar_video(ruta):
+    """Deja el vídeo en una dirección pública para que Instagram se lo descargue, y la devuelve. Va a una rama aparte
+    del repositorio (RAMA_VIDEO) que se sustituye entera cada vez: así el repositorio no engorda."""
+    def git(*args, **mas):
+        return subprocess.run(["git", *args], cwd=RAIZ, check=True, capture_output=True, text=True, **mas).stdout.strip()
+    ruta = Path(ruta)
+    try:
+        arbol = git("mktree", input=f"100644 blob {git('hash-object', '-w', str(ruta))}\t{ruta.name}\n")
+        commit = git("-c", "user.name=parte-bot", "-c", "user.email=parte-bot@users.noreply.github.com",
+                     "commit-tree", arbol, "-m", "Vídeo de la última story (esta rama se sustituye cada día)")
+        git("push", "--force", "origin", f"{commit}:refs/heads/{RAMA_VIDEO}")
+    except subprocess.CalledProcessError as e:
+        raise ErrorInstagram(f"No se ha podido dejar el vídeo en GitHub: {(e.stderr or '').strip()[-300:]}")
+    url = f"https://raw.githubusercontent.com/{os.environ.get('GITHUB_REPOSITORY', 'yanisvand-ai/parte-nieve')}/{commit}/{ruta.name}"
+    esperar_url(url, "El vídeo")
+    return url
+
+
+def video_por_descarga(ig, ruta):
+    """Instagram se descarga el vídeo de GitHub y lo procesa a su ritmo. Devuelve el id del contenedor."""
+    contenedor = graph("POST", f"{ig}/media", media_type="STORIES", video_url=alojar_video(ruta))["id"]
+    esperar_contenedor(contenedor, "el vídeo", 48)  # hasta 4 min
+    return contenedor
+
+
+def video_por_subida(ig, ruta):
+    """Sube el MP4 directamente a Meta (resumable upload). Devuelve el id del contenedor.
+    Meta procesa el vídeo antes de contestar y, si tarda más de 32 s, corta con un error (400 ProcessingFailedError)
+    aunque el vídeo esté bien. Por eso, si da error, aún se mira un momento si Instagram lo termina."""
     r = graph("POST", f"{ig}/media", media_type="STORIES", upload_type="resumable")
     contenedor, uri = r["id"], r.get("uri", "")
     if not uri.startswith("http"):
         uri = f"https://rupload.facebook.com/ig-api-upload/{GRAPH.rsplit('/', 1)[1]}/{contenedor}"
-    return contenedor, uri
-
-
-def subir_video(uri, ruta):
-    """Sube el MP4 a Meta con resumable upload (no hace falta alojarlo en ninguna web)."""
-    datos, t0 = Path(ruta).read_bytes(), time.time()
+    datos, t0, espera = Path(ruta).read_bytes(), time.time(), 36  # hasta 3 min
     req = Request(uri, data=datos, method="POST", headers={
         "Authorization": f"OAuth {os.environ['IG_ACCESS_TOKEN']}",
         "offset": "0",
@@ -683,11 +707,13 @@ def subir_video(uri, ruta):
     })
     try:
         with urlopen(req, timeout=300) as resp:
-            respuesta = resp.read().decode(errors="ignore")
+            resp.read()
     except Exception as e:
         cuerpo = getattr(e, "read", lambda: b"")().decode(errors="ignore")
-        raise ErrorInstagram(f"Error al subir el vídeo ({len(datos) / 1e6:.1f} MB) a los {time.time() - t0:.0f} s: {e} {cuerpo}")
-    print(f"Vídeo subido ({len(datos) / 1e6:.1f} MB) en {time.time() - t0:.0f} s: {respuesta}")
+        print(f"Error al subir el vídeo, a los {time.time() - t0:.0f} s: {e} {cuerpo}")
+        espera = 6  # hasta 30 s
+    esperar_contenedor(contenedor, "el vídeo", espera)
+    return contenedor
 
 
 def acortar_video(ruta, segundos=12):
@@ -702,33 +728,26 @@ def acortar_video(ruta, segundos=12):
         return ruta
 
 
-def preparar_video(ig, ruta, intentos=4, minutos=10):
-    """Deja el vídeo subido y procesado en Instagram, sin publicarlo todavía. Devuelve el id del contenedor.
+def preparar_video(ig, ruta, minutos=10):
+    """Deja el vídeo procesado en Instagram, sin publicarlo todavía. Devuelve el id del contenedor.
 
-    El servidor de Meta procesa el vídeo antes de contestar a la subida y, si tarda más de unos 30 s, corta con un
-    error (400 ProcessingFailedError) aunque el vídeo esté bien. El 30/12/2026 salió la imagen por esto, y el mismo
-    vídeo entró después a la segunda, en 15 s. Por eso un error al subir no se da por definitivo: se mira un momento
-    si Instagram lo termina de todas formas y, si no, se vuelve a subir de cero. Las dos últimas veces va más corto,
-    que se procesa antes. Pasados unos minutos se deja: más vale la imagen a su hora que el vídeo tarde."""
-    limite = time.time() + minutos * 60
-    for n in range(1, intentos + 1):
+    Primero, que Instagram se lo descargue de GitHub. Si no va, se le sube directamente, que es como se hacía hasta el
+    30/12/2026: ese día Meta tardaba demasiado, cortó la subida y salió la imagen. Son cuatro intentos alternando las dos
+    formas, el último con el vídeo más corto. Pasados unos minutos se deja: más vale la imagen a su hora que el vídeo tarde."""
+    inicio = time.time()
+    intentos = [("descarga", video_por_descarga, False), ("subida", video_por_subida, False),
+                ("descarga", video_por_descarga, False), ("subida, más corto", video_por_subida, True)]
+    for n, (forma, preparar_con, corto) in enumerate(intentos, 1):
+        t0 = time.time()
         try:
-            contenedor, uri = crear_contenedor_video(ig)
-            try:
-                subir_video(uri, ruta if n <= intentos - 2 else acortar_video(ruta))
-                espera = 36  # hasta 3 min
-            except ErrorInstagram as e:
-                print(f"{e}\nSe mira si Instagram termina de procesarlo de todas formas.")
-                espera = 6  # hasta 30 s
-            t0 = time.time()
-            esperar_contenedor(contenedor, "el vídeo", espera)
-            print(f"Vídeo procesado por Instagram: listo {time.time() - t0:.0f} s después de la subida (intento {n}).")
+            contenedor = preparar_con(ig, acortar_video(ruta) if corto else ruta)
+            print(f"Vídeo listo en Instagram en {time.time() - t0:.0f} s (intento {n}, {forma}; {Path(ruta).stat().st_size / 1e6:.1f} MB)")
             return contenedor
         except ErrorInstagram as e:
-            print(f"Intento {n} de {intentos} con el vídeo: {e}")
-            if n == intentos or time.time() > limite:
+            print(f"Intento {n} de {len(intentos)} con el vídeo ({forma}), {time.time() - t0:.0f} s: {e}")
+            if n == len(intentos) or time.time() - inicio > minutos * 60:
                 raise
-            time.sleep(10)
+            time.sleep(5)
 
 
 def publicar_video(ig, ruta):
