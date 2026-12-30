@@ -21,7 +21,7 @@ AQUI = Path(__file__).resolve().parent
 FONDOS = AQUI / "fondos"  # un .mp4 por fondo; el orden en que salen está en fondos.json
 FPS = 30
 MAX_SEGUNDOS = 15         # la story del parte dura lo que su fondo, como mucho esto
-T_FOTO = 6.0              # segundo que se usa para la imagen: todos los datos dentro y contados
+T_FOTO = 6.6              # segundo que se usa para la imagen: todos los datos dentro y contados, y el botón sin el brillo encima
 # Los vídeos van en BT.709 y los JPG en BT.601: sin decirlo, los colores de la marca salen cambiados
 FINO = "flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp"
 A_JPG = f"scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:{FINO},format=yuvj420p"
