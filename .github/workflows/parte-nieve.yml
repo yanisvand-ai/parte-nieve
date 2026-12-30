@@ -13,17 +13,20 @@ on:
   workflow_dispatch: # botón "Run workflow" para lanzarlo a mano
     inputs:
       accion:
-        description: "publicar = el robot de siempre · comprobar = dice qué haría el robot ahora mismo, sin publicar · video-prueba = graba los vídeos con el parte de hoy para descargarlos, sin publicar nada"
+        description: "publicar = el robot de siempre · comprobar = dice qué haría el robot ahora mismo, sin publicar · video-prueba = graba los vídeos con el parte de hoy para descargarlos, sin publicar nada · subida-prueba = lo mismo y además los sube a Instagram para ver si los acepta, sin publicarlos"
         type: choice
-        options: [publicar, comprobar, video-prueba]
+        options: [publicar, comprobar, video-prueba, subida-prueba]
         default: publicar
 
 permissions:
   contents: write
 
+env:
+  PYTHONUNBUFFERED: "1" # para que el registro enseñe a qué hora pasa cada cosa
+
 jobs:
   parte:
-    if: inputs.accion != 'video-prueba' && inputs.accion != 'comprobar'
+    if: inputs.accion != 'video-prueba' && inputs.accion != 'subida-prueba' && inputs.accion != 'comprobar'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     concurrency:
@@ -106,8 +109,9 @@ jobs:
   # Botón de prueba: Actions > Parte de nieve a Instagram > Run workflow > accion: video-prueba.
   # Graba una story por cada fondo, una nevando y la de cierre con el parte real de hoy y las deja para
   # descargar en la ejecución (apartado Artifacts). No publica nada ni toca el repositorio.
+  # Con accion: subida-prueba, además sube las de los fondos a Instagram para ver si las acepta, sin publicarlas.
   video-prueba:
-    if: inputs.accion == 'video-prueba'
+    if: inputs.accion == 'video-prueba' || inputs.accion == 'subida-prueba'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -131,3 +135,10 @@ jobs:
           name: video-prueba
           path: salida/prueba/
           retention-days: 14
+
+      - name: Subirlos a Instagram sin publicarlos
+        if: inputs.accion == 'subida-prueba'
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python automatizar.py subida-prueba

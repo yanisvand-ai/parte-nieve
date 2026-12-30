@@ -10,6 +10,7 @@ Pasos (los lanza el workflow de GitHub Actions, también se pueden probar a mano
     python automatizar.py vigilar-cierre # tras publicar, mira si la estación cierra (si hay "vigilar_cierre_hasta")
     python automatizar.py probar         # genera la imagen aunque ya esté publicada (no publica)
     python automatizar.py video-prueba   # graba todos los fondos con el parte real en salida/prueba/ (no publica)
+    python automatizar.py subida-prueba  # sube esos vídeos a Instagram para ver si los acepta, sin publicarlos
 
 Qué se publica cada día (una sola story por tipo y día, apuntada en publicados.txt):
     - Estación ABIERTA OFICIALMENTE: el parte ("DD/MM/AAAA hoy"), con los datos reales del bloque "Hoy".
@@ -674,7 +675,7 @@ def crear_contenedor_video(ig):
 
 def subir_video(uri, ruta):
     """Sube el MP4 a Meta con resumable upload (no hace falta alojarlo en ninguna web)."""
-    datos = Path(ruta).read_bytes()
+    datos, t0 = Path(ruta).read_bytes(), time.time()
     req = Request(uri, data=datos, method="POST", headers={
         "Authorization": f"OAuth {os.environ['IG_ACCESS_TOKEN']}",
         "offset": "0",
@@ -685,8 +686,8 @@ def subir_video(uri, ruta):
             respuesta = resp.read().decode(errors="ignore")
     except Exception as e:
         cuerpo = getattr(e, "read", lambda: b"")().decode(errors="ignore")
-        raise ErrorInstagram(f"Error al subir el vídeo: {e} {cuerpo}")
-    print(f"Vídeo subido ({len(datos) / 1e6:.1f} MB): {respuesta}")
+        raise ErrorInstagram(f"Error al subir el vídeo ({len(datos) / 1e6:.1f} MB) a los {time.time() - t0:.0f} s: {e} {cuerpo}")
+    print(f"Vídeo subido ({len(datos) / 1e6:.1f} MB) en {time.time() - t0:.0f} s: {respuesta}")
 
 
 def preparar_video(ig, ruta, intentos=3, minutos=10):
@@ -706,7 +707,9 @@ def preparar_video(ig, ruta, intentos=3, minutos=10):
             except ErrorInstagram as e:
                 print(f"{e}\nSe mira si Instagram termina de procesarlo de todas formas.")
                 espera = 18  # hasta 90 s
+            t0 = time.time()
             esperar_contenedor(contenedor, "el vídeo", espera)
+            print(f"Vídeo procesado por Instagram: listo {time.time() - t0:.0f} s después de la subida (intento {n}).")
             return contenedor
         except ErrorInstagram as e:
             print(f"Intento {n} de {intentos} con el vídeo: {e}")
@@ -894,6 +897,24 @@ def video_prueba():
     print("Imagen de respaldo del cierre: cierre-imagen.jpg")
 
 
+def subida_prueba():
+    """Sube a Instagram los vídeos de los fondos que ha dejado video-prueba y comprueba que los procesa, SIN publicarlos:
+    no los ve nadie y caducan a las 24 h. Sirve para saber si Instagram los acepta antes de que toque publicarlos."""
+    ig, carpeta, mal = os.environ["IG_USER_ID"], RAIZ / "salida" / "prueba", []
+    for fondo in modulos_video()[0].leer_fondos():
+        nombre, t0 = f"parte-{fondo['nombre']}.mp4", time.time()
+        print(f"--- {nombre}")
+        try:
+            preparar_video(ig, carpeta / nombre)
+            print(f"{nombre}: ACEPTADO en {time.time() - t0:.0f} s (no se publica)")
+        except ErrorInstagram as e:
+            mal.append(nombre)
+            print(f"{nombre}: RECHAZADO: {e}")
+    if mal:
+        sys.exit(f"Instagram no ha aceptado: {', '.join(mal)}")
+    print("Instagram acepta todos los vídeos. No se ha publicado nada.")
+
+
 if __name__ == "__main__":
     accion = sys.argv[1] if len(sys.argv) > 1 else "probar"
     if accion == "comprobar":
@@ -910,5 +931,7 @@ if __name__ == "__main__":
         vigilar_cierre()
     elif accion == "video-prueba":
         video_prueba()
+    elif accion == "subida-prueba":
+        subida_prueba()
     else:
         sys.exit(__doc__)
