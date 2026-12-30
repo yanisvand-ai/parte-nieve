@@ -95,6 +95,10 @@
     20,
     40
   ],
+  "2026-12-30": [
+    20,
+    40
+  ],
   "avisos": {
     "2026-12-19": "Remontes y pistas cerrados",
     "2026-12-21": "Remontes y pistas en proceso de apertura. Aforo limitado. Por motivos de seguridad no se permite el esquí de montaña en las pistas innivadas.",
@@ -104,6 +108,10 @@
     "2026-12-25": "Remontes y pistas cerrados.",
     "2026-12-27": "Remontes y pistas abiertos. Adapta la velocidad de esquí a las condiciones de la pista. Respeta la señalización y presta atención a los márgenes de la pista. Peligro muy alto de hielo fuera de pista. Prohibido por motivos de seguridad el esquí de montaña en pistas abiertas al público. Sierra Nevada les desea felices fiestas.",
     "2026-12-28": "Remontes y pistas en proceso de apertura. Adapta la velocidad de esquí a las condiciones de la pista. Respeta la señalización y presta atención a los márgenes de la pista. Peligro muy alto de hielo fuera de pista. Prohibido por motivos de seguridad el esquí de montaña en pistas abiertas al público. Sierra Nevada les desea felices fiestas.",
-    "2026-12-29": "AFORO DE ESQUIADORES COMPLETO. Suspendidas las ventas para el día de hoy. Remontes y pistas en proceso de apertura. Se recomienda el uso de casco. Adapta la velocidad de esquí a las condiciones de la pista. Respeta la señalización y presta atención a los márgenes de la pista. Peligro muy alto de hielo fuera de pista. Prohibido por motivos de seguridad el esquí de montaña en pistas abiertas al público. Sierra Nevada les desea felices fiestas."
+    "2026-12-29": "AFORO DE ESQUIADORES COMPLETO. Suspendidas las ventas para el día de hoy. Remontes y pistas en proceso de apertura. Se recomienda el uso de casco. Adapta la velocidad de esquí a las condiciones de la pista. Respeta la señalización y presta atención a los márgenes de la pista. Peligro muy alto de hielo fuera de pista. Prohibido por motivos de seguridad el esquí de montaña en pistas abiertas al público. Sierra Nevada les desea felices fiestas.",
+    "2026-12-30": "Remontes y pistas en proceso de apertura. Aforo limitado (últimos forfaits a la venta para el día de hoy). Se recomienda el uso de casco. Adapta la velocidad de esquí a las condiciones de la pista. Respeta la señalización. Peligro muy alto de hielo fuera de pista. Prohibido el esquí de montaña en pistas abiertas al público."
+  },
+  "fondos": {
+    "2026-12-30": "veleta"
   }
 }
